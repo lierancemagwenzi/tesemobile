@@ -1,13 +1,14 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
-import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:smacredit/src/widgets/tese_crop_page.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/content-creator/controller/creator_controller.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/content-creator/widgets/success_dialog.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class FacebookCreatePlaylist extends StatefulWidget {
   final Channel channel;
@@ -35,6 +36,7 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
   bool _isPublic = true;
   bool _isAudio = false;
   bool _isAlbum = false;
+  bool _isShortsOnly = false;
   File? _thumbnailFile;
 
   @override
@@ -66,10 +68,10 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
           actions: [
             TextButton(
               onPressed: _submitPlaylist,
-              child: const Text(
+              child: Text(
                 "CREATE",
                 style: TextStyle(
-                  color: Color(0xFF679E4F),
+                  color: AppBrand.primary,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 1.1,
                 ),
@@ -121,9 +123,11 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
                             _isAudio = val;
                             if (_isAudio == false) {
                               _isAlbum = false;
+                            } else {
+                              _isShortsOnly = false;
                             }
                           }),
-                          activeColor: const Color(0xFF679E4F),
+                          activeColor: AppBrand.primary,
                         ),
                         isDark: isDark,
                       ),
@@ -140,7 +144,27 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
                           trailing: Switch(
                             value: _isAlbum,
                             onChanged: (val) => setState(() => _isAlbum = val),
-                            activeColor: const Color(0xFF679E4F),
+                            activeColor: AppBrand.primary,
+                          ),
+                          isDark: isDark,
+                        ),
+                      ],
+
+                      if (!_isAudio) ...[
+                        const SizedBox(height: 16),
+                        _buildSettingsTile(
+                          title: "Shorts Only",
+                          subtitle: _isShortsOnly
+                              ? "Only short videos (Moto)"
+                              : "Allow all video types",
+                          icon: _isShortsOnly
+                              ? Icons.local_fire_department
+                              : Icons.video_library_outlined,
+                          trailing: Switch(
+                            value: _isShortsOnly,
+                            onChanged: (val) =>
+                                setState(() => _isShortsOnly = val),
+                            activeColor: AppBrand.primary,
                           ),
                           isDark: isDark,
                         ),
@@ -157,7 +181,7 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
                         trailing: Switch(
                           value: _isPublic,
                           onChanged: (val) => setState(() => _isPublic = val),
-                          activeColor: const Color(0xFF679E4F),
+                          activeColor: AppBrand.primary,
                         ),
                         isDark: isDark,
                       ),
@@ -218,6 +242,7 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
         "is_public": _isPublic,
         "is_audio": _isAudio,
         "is_album": _isAlbum,
+        "shorts_only": _isShortsOnly,
       };
       Playlist? playlist = await _con.createPlaylist(map);
       if (playlist != null) {
@@ -310,7 +335,7 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
           color: isDark ? Colors.white24 : Colors.grey,
           fontSize: 14,
         ),
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+        prefixIcon: Icon(icon, size: 20, color: AppBrand.primary),
         filled: true,
         fillColor: isDark
             ? Colors.white.withOpacity(0.05)
@@ -323,7 +348,7 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xFF679E4F)),
+          borderSide: BorderSide(color: AppBrand.primary),
         ),
       ),
     );
@@ -348,8 +373,8 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
       child: ListTile(
         contentPadding: EdgeInsets.zero,
         leading: CircleAvatar(
-          backgroundColor: const Color(0xFF679E4F).withOpacity(0.1),
-          child: Icon(icon, color: const Color(0xFF679E4F), size: 20),
+          backgroundColor: AppBrand.primary.withOpacity(0.1),
+          child: Icon(icon, color: AppBrand.primary, size: 20),
         ),
         title: Text(
           title,
@@ -427,24 +452,19 @@ class _FacebookCreatePlaylistState extends StateMVC<FacebookCreatePlaylist> {
     final XFile? image = await ImagePicker().pickImage(
       source: ImageSource.gallery,
     );
-    if (image != null) {
-      CroppedFile? croppedFile = await ImageCropper().cropImage(
-        sourcePath: image.path,
-        aspectRatio: const CropAspectRatio(
-          ratioX: 16,
-          ratioY: 9,
-        ), // Playlists usually use 16:9
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop Thumbnail',
-            toolbarColor: const Color(0xFF679E4F),
-            toolbarWidgetColor: Colors.white,
+    if (image != null && mounted) {
+      final File? cropped = await Navigator.push<File>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TeseCropPage(
+            imageFile: File(image.path),
+            aspectRatio: 16 / 9,
           ),
-          IOSUiSettings(title: 'Crop Thumbnail'),
-        ],
+        ),
       );
-      if (croppedFile != null) {
-        setState(() => _thumbnailFile = File(croppedFile.path));
+      if (!mounted) return;
+      if (cropped != null) {
+        setState(() => _thumbnailFile = cropped);
         _con.uploadPlayListThumb(_thumbnailFile!);
       }
     }

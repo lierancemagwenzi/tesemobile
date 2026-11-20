@@ -10,6 +10,7 @@ import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/content-creator/models/content_rating.dart';
 import 'package:smacredit/src/content-creator/models/tag_model.dart';
 import 'package:smacredit/src/content-creator/models/upload_response.dart';
+import 'package:smacredit/src/content-creator/widgets/create_short_video.dart';
 import 'package:smacredit/src/content-creator/widgets/success_dialog.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
@@ -17,6 +18,7 @@ import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:smacredit/client/models/dashboard_model.dart' as dash;
 import 'package:path/path.dart' as p;
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class AddVideoScreen extends StatefulWidget {
   final Playlist playlist;
@@ -40,6 +42,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
   dash.Category? category;
   File? _videoFile;
   String _accessType = 'free';
+  String _visibility = 'NOT_VISIBLE';
   ContentRating? _contentRating;
   String _selectedCurrency = 'USD';
   bool isAudo = false;
@@ -70,7 +73,28 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
         File video = await originalFile.copy(newPath);
         await originalFile.delete();
 
-        String? path = await generateThumbnail(File(video.path));
+        // Check duration before processing
+        final durationSec = await getVideoDuration(video);
+        if (mounted && durationSec > 0 && durationSec < 180) {
+          setState(() => _con.loading = false);
+          final goToShorts = await _showShortsDialog(durationSec);
+          if (!mounted) return;
+          if (goToShorts == true) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AddShortVideoScreen(
+                  playlist: widget.playlist,
+                  initialVideoFile: video,
+                ),
+              ),
+            );
+            return;
+          }
+          setState(() => _con.loading = true);
+        }
+
+        String? path = await generateThumbnail(video);
 
         if (path != null) {
           setState(() {
@@ -78,6 +102,8 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
             _thumbNail = File(path);
           });
           _con.uploadVideoThumb(File(path));
+        } else {
+          setState(() => _con.loading = false);
         }
       } else {
         setState(() => _con.loading = false);
@@ -86,6 +112,48 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
       debugPrint(e.toString());
       setState(() => _con.loading = false);
     }
+  }
+
+  Future<bool?> _showShortsDialog(int durationSec) {
+    final mins = durationSec ~/ 60;
+    final secs = durationSec % 60;
+    final label = mins > 0 ? '${mins}m ${secs}s' : '${secs}s';
+    return showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: const [
+            Icon(Icons.local_fire_department, color: Color(0xFF00D285)),
+            SizedBox(width: 8),
+            Text('Short Video Detected',
+                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
+          ],
+        ),
+        content: Text(
+          'This video is $label long — under 3 minutes.\nWould you like to add it as a Short (Moto) instead?',
+          style: const TextStyle(height: 1.5),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Keep as Video',
+                style: TextStyle(color: Colors.grey)),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF00D285),
+              foregroundColor: Colors.black,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10)),
+            ),
+            child: const Text('Add as Short',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
   }
 
   pickAudio() async {
@@ -222,6 +290,16 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
                       ],
 
                       const SizedBox(height: 24),
+                      _buildSectionTitle("Visibility"),
+                      _buildDropdownField(
+                        "Release",
+                        _visibility,
+                        ['NOT_VISIBLE', 'VISIBLE'],
+                        (val) => setState(() => _visibility = val!),
+                        isDark,
+                        icon: Icons.visibility_outlined,
+                      ),
+                      const SizedBox(height: 24),
                       _buildSectionTitle("Monetization"),
                       _buildDropdownField(
                         "Access",
@@ -285,7 +363,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
           ? LinearProgressIndicator(
               value: _con.uploadProgress,
               minHeight: 6,
-              color: const Color(0xFF679E4F),
+              color: AppBrand.primary,
               backgroundColor: Colors.grey.shade200,
             )
           : const SizedBox.shrink(),
@@ -316,10 +394,10 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
                     if (_thumbNail != null)
                       Image.file(_thumbNail!, fit: BoxFit.cover),
                     Container(color: Colors.black26),
-                    const Center(
+                    Center(
                       child: CircleAvatar(
                         backgroundColor: Colors.white,
-                        child: Icon(Icons.play_arrow, color: Color(0xFF679E4F)),
+                        child: Icon(Icons.play_arrow, color: AppBrand.primary),
                       ),
                     ),
                   ],
@@ -333,7 +411,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
                         ? Icons.music_note
                         : Icons.video_call_rounded,
                     size: 50,
-                    color: Color(0xFF679E4F),
+                    color: AppBrand.primary,
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -386,7 +464,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
       validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+        prefixIcon: Icon(icon, size: 20, color: AppBrand.primary),
         filled: true,
         fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
         border: OutlineInputBorder(
@@ -421,7 +499,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
           if (icon != null)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+              child: Icon(icon, size: 20, color: AppBrand.primary),
             ),
           Expanded(
             child: DropdownButtonHideUnderline(
@@ -473,7 +551,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
           if (icon != null)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+              child: Icon(icon, size: 20, color: AppBrand.primary),
             ),
           Expanded(
             child: DropdownButtonHideUnderline(
@@ -529,7 +607,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
           if (icon != null)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+              child: Icon(icon, size: 20, color: AppBrand.primary),
             ),
           Expanded(
             child: DropdownButtonHideUnderline(
@@ -589,11 +667,11 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
               }
             });
           },
-          selectedColor: const Color(0xFF679E4F).withOpacity(0.2),
-          checkmarkColor: const Color(0xFF679E4F),
+          selectedColor: AppBrand.primary.withOpacity(0.2),
+          checkmarkColor: AppBrand.primary,
           labelStyle: TextStyle(
             color: isSelected
-                ? const Color(0xFF679E4F)
+                ? AppBrand.primary
                 : (isDark ? Colors.white70 : Colors.black87),
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
           ),
@@ -601,7 +679,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
               ? Colors.white.withOpacity(0.05)
               : Colors.white,
           side: BorderSide(
-            color: isSelected ? const Color(0xFF679E4F) : Colors.grey.shade300,
+            color: isSelected ? AppBrand.primary : Colors.grey.shade300,
           ),
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         );
@@ -620,8 +698,8 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
       height: 55,
       decoration: BoxDecoration(
         gradient: canPost
-            ? const LinearGradient(
-                colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+            ? LinearGradient(
+                colors: [AppBrand.primary, Color(0xFFBCCB4F)],
               )
             : null,
         color: canPost ? null : Colors.grey.shade300,
@@ -659,6 +737,7 @@ class _AddVideoScreenState extends StateMVC<AddVideoScreen> {
         "description": _descController.text,
         "content_rating_id": _contentRating?.id,
         "access_type": _accessType,
+        "visibility": _visibility,
         "price": _priceController.text.isEmpty ? 0 : _priceController.text,
         "currency": _selectedCurrency,
         "source_file_url": _con.video?.fileLink,
@@ -746,14 +825,14 @@ class UploadInfoCard extends StatelessWidget {
       margin: const EdgeInsets.all(20),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF679E4F).withOpacity(0.1),
+        color: AppBrand.primary.withOpacity(0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: const Color(0xFF679E4F).withOpacity(0.3)),
+        border: Border.all(color: AppBrand.primary.withOpacity(0.3)),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.info_outline, color: Color(0xFF679E4F), size: 20),
+          Icon(Icons.info_outline, color: AppBrand.primary, size: 20),
           const SizedBox(width: 12),
           const Expanded(
             child: Text(

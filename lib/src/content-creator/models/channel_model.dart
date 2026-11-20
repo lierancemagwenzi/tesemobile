@@ -28,6 +28,7 @@ class Video {
   final String? output;
   final String? jobStatus;
   final String? jobId;
+  final String? processingError;
 
   final String? trailer;
   final int? trailerDuration;
@@ -39,12 +40,16 @@ class Video {
 
   final bool? hasAccess;
   final bool? isAudio;
+  final bool? isShort;
+  final bool? isFreePreview;
+  final bool? mobileOnly;
   final String? playStatus;
   final String? playbackToken;
 
   final int? likeCount;
   final int? viewCount;
   final int? downloadCount;
+  final int? lastWatchedPositionSeconds;
   final ContentRating? rating;
   final Playlist? playlist;
   final Channel? channel;
@@ -71,6 +76,7 @@ class Video {
     this.channelId,
     this.jobStatus,
     this.jobId,
+    this.processingError,
     this.output,
     this.rating,
     this.trailer,
@@ -83,7 +89,11 @@ class Video {
     this.likeCount,
     this.viewCount,
     this.downloadCount,
+    this.lastWatchedPositionSeconds,
     this.isAudio,
+    this.isShort,
+    this.isFreePreview,
+    this.mobileOnly,
     this.playlist,
     this.channel,
     this.artist,
@@ -99,6 +109,7 @@ class Video {
       slug: json['slug'],
       output: json['output'],
       jobStatus: json['job_status'],
+      processingError: json['processing_error'],
       // jobId: json['job_id'],
       contentRating: json['content_rating'],
       accessType: json['access_type'],
@@ -124,11 +135,15 @@ class Video {
       status: json['status'],
       hasPurchased: json['hasPurchased'],
       isAudio: json['is_audio'],
+      isShort: json['is_short'] as bool?,
+      isFreePreview: json['is_free_preview'] as bool?,
+      mobileOnly: json['mobile_only'] as bool?,
       hasAccess: json['has_access'] != null && json['has_access'] == 1,
       playStatus: json['play_status'],
       likeCount: json['like_count'],
       viewCount: json['view_count'],
       downloadCount: json['download_count'],
+      lastWatchedPositionSeconds: json['last_watched_position_seconds'],
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'])
           : null,
@@ -180,12 +195,16 @@ class Playlist {
   final int? channelId;
   final int? videoCount;
   final int? hasPurchased;
+  final bool? shouldPurchase;
   final int monthly_earnings;
   final int monthly_sales;
   final int total_earnings;
   final int total_sales;
   final bool? isAudio;
   final bool? isAlbum;
+  final bool? isTeseOriginal;
+  final bool? mobileOnly;
+  final bool? shortsOnly;
   final Channel? channel;
   Playlist({
     required this.id,
@@ -201,8 +220,12 @@ class Playlist {
     this.updatedAt,
     this.channelId,
     this.hasPurchased,
+    this.shouldPurchase,
     this.isAudio,
     this.isAlbum,
+    this.isTeseOriginal,
+    this.mobileOnly,
+    this.shortsOnly,
     this.videoCount,
     this.total_earnings = 0,
     this.monthly_earnings = 0,
@@ -239,6 +262,7 @@ class Playlist {
       type: json['type'],
       isAudio: json['is_audio'],
       isAlbum: json['is_album'],
+      isTeseOriginal: json['is_tese_original'] as bool?,
       price: double.tryParse(json['price']?.toString() ?? ''),
       currency: json['currency'],
       thumbnailUrl: json['thumbnail_url'],
@@ -249,6 +273,7 @@ class Playlist {
       total_sales: json['total_sales'] ?? 0,
       videoCount: json['videoCount'],
       hasPurchased: json['hasPurchased'],
+      shouldPurchase: json['should_purchase'] as bool?,
       createdAt: json['createdAt'] != null
           ? DateTime.tryParse(json['createdAt'])
           : null,
@@ -256,7 +281,9 @@ class Playlist {
           ? DateTime.tryParse(json['updatedAt'])
           : null,
       channelId: json['channel_id'],
-      channel: json['channel'] != null
+      mobileOnly: json['mobile_only'] as bool?,
+      shortsOnly: json['shorts_only'] as bool?,
+      channel: json['channel'] != null && json['channel']['id'] != null
           ? Channel.fromJson(json['channel'])
           : null,
       videos: json['videos'] != null

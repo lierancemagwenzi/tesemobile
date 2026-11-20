@@ -11,7 +11,7 @@ import 'package:smacredit/src/models/UserModel.dart';
 import 'package:smacredit/src/repositories/settings_repository.dart' as settingRepo;
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../repositories/user_repository.dart';
+import 'package:smacredit/src/repositories/user_repository.dart';
 
 
 class   SplashSceenController extends ControllerMVC {
@@ -30,17 +30,26 @@ bool loading=false;
 
 
 Future<UserModel?> getUser() async {
+  // If the app was closed during impersonation, restore the original member's
+  // session instead of continuing as the creator.
+  final String? originalToken = await TokenService.getOriginalMemberToken();
+  if (originalToken != null) {
+    final user = await renewToken(originalToken);
+    if (user != null) {
+      await TokenService.setToken(user.token ?? originalToken);
+      await TokenService.clearOriginalMemberToken();
+      originalMemberToken.value = null;
+      return user;
+    }
+    // Original token expired — clear impersonation state and fall through.
+    await TokenService.clearOriginalMemberToken();
+  }
 
-String? token= await TokenService.getToken();
-if(token!=null){
-final user= await renewToken(token);
-return user;
-}
-
-else{
+  final String? token = await TokenService.getToken();
+  if (token != null) {
+    return await renewToken(token);
+  }
   return null;
-}
-  
 }
 
 

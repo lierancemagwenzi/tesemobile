@@ -90,10 +90,13 @@ class PaymentInitiationResponse {
   final String? paymentRedirectUrl;
   final String? paymentCode;
   final String? paymentApplicationID;
-  final dynamic
-  paymentTokenExpiry; // Using dynamic for null values that might change type
+  final dynamic paymentTokenExpiry;
   final String? paymentResponseMessage;
-final String? paymentToken;
+  final String? paymentToken;
+  final String? paymentZimSwitchSkinnedUrl;
+  final String? paymentVisaSkinnedUrl;
+  final String? paymentMasterCardSkinnedUrl;
+
   PaymentInitiationResponse({
     this.status,
     this.paymentId,
@@ -101,7 +104,11 @@ final String? paymentToken;
     this.paymentCode,
     this.paymentApplicationID,
     this.paymentTokenExpiry,
-    this.paymentResponseMessage,this.paymentToken
+    this.paymentResponseMessage,
+    this.paymentToken,
+    this.paymentZimSwitchSkinnedUrl,
+    this.paymentVisaSkinnedUrl,
+    this.paymentMasterCardSkinnedUrl,
   });
 
   factory PaymentInitiationResponse.fromJson(Map<String, dynamic> json) {
@@ -110,10 +117,39 @@ final String? paymentToken;
       paymentId: json['paymentId'],
       paymentRedirectUrl: json['paymentRedirectUrl'],
       paymentCode: json['paymentCode'],
-       paymentToken: json['paymentToken'],
+      paymentToken: json['paymentToken'],
       paymentApplicationID: json['paymentApplicationID'],
       paymentTokenExpiry: json['paymentTokenExpiry'],
       paymentResponseMessage: json['paymentResponseMessage'],
+      paymentZimSwitchSkinnedUrl: json['paymentZimSwitchSkinnedUrl'],
+      paymentVisaSkinnedUrl: json['paymentVisaSkinnedUrl'],
+      paymentMasterCardSkinnedUrl: json['paymentMasterCardSkinnedUrl'],
+    );
+  }
+}
+
+/// Response shape from the strima-only Paystack purchase endpoints
+/// (buy-video-paystack, buy-channel-paystack, buy-playlist-paystack,
+/// subscriptions/purchase-paystack) — deliberately a separate, simpler model from
+/// PaymentResponseWrapper/ResponseData above rather than trying to force-fit it into
+/// SmatPay's nested {auth, response:{paymentInitiationResponse}} shape, since it's
+/// genuinely a different response contract, not a variant of the same one.
+class PaystackPaymentResponse {
+  final String? authorizationUrl;
+  final String? reference;
+  final PurchaseData? purchase;
+
+  PaystackPaymentResponse({this.authorizationUrl, this.reference, this.purchase});
+
+  factory PaystackPaymentResponse.fromJson(Map<String, dynamic> json) {
+    final response = json['response'] as Map<String, dynamic>?;
+    // Subscriptions come back under 'subscription', everything else under 'purchase' —
+    // both are the same *_purchase/platform_subscription row shape server-side.
+    final purchaseJson = (json['purchase'] ?? json['subscription']) as Map<String, dynamic>?;
+    return PaystackPaymentResponse(
+      authorizationUrl: response?['authorization_url'],
+      reference: response?['reference'],
+      purchase: purchaseJson != null ? PurchaseData.fromJson(purchaseJson) : null,
     );
   }
 }

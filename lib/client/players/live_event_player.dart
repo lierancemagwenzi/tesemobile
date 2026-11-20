@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:smacredit/client/events/live_stream_comments.dart';
 import 'package:smacredit/src/content-creator/events/models/event_model.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class TeseStreamViewer extends StatefulWidget {
   final EventModel eventModel;
@@ -24,6 +25,7 @@ class _TeseStreamViewerState extends State<TeseStreamViewer> {
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
 
     // 1. Construct the HLS Playback URL
     // Replace with your dynamic host if needed
@@ -94,6 +96,7 @@ class _TeseStreamViewerState extends State<TeseStreamViewer> {
 
   @override
   void dispose() {
+    WakelockPlus.disable();
     _betterPlayerController.dispose();
     // Reset orientations when leaving the player
     SystemChrome.setPreferredOrientations([

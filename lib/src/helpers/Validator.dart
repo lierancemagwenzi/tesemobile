@@ -7,9 +7,10 @@ class Validator{
     }
     else{
 
-      final phoneNumberRegExp = RegExp(r'^(?:\+27|27|0)(6|7|8){1}([0-9]{1})([0-9]{7})$');
+      // Requires the full international format (country code included), e.g. +263771234567
+      final phoneNumberRegExp = RegExp(r'^\+[1-9]\d{7,14}$');
       if (!phoneNumberRegExp.hasMatch(value!)) {
-        return "Enter a valid phone number";
+        return "Enter a valid phone number with country code (e.g. +263771234567)";
       }
       else{
         return null;

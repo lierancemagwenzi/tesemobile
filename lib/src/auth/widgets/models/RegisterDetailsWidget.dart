@@ -392,6 +392,8 @@ import 'package:smacredit/src/widgets/CustomOverlay.dart';
 import '../../../helpers/Validator.dart';
 import '../../../widgets/CustomButtons.dart';
 import '../../controller/LoginController.dart';
+import 'registration_otp_dialog.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class RegisterDetailsWidget extends StatefulWidget {
   final RegDetailsModel regDetailsModel;
@@ -411,7 +413,7 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
   final _formKey = GlobalKey<FormState>();
 
   // Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   String password = '';
@@ -420,6 +422,13 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
   String password2 = '';
   bool checkedValue = true;
   bool hidePassword = true;
+
+  String description = '';
+  String instagramUrl = '';
+  String twitterUrl = '';
+  String facebookUrl = '';
+  String youtubeUrl = '';
+  String tiktokUrl = '';
 
   late LoginController _con;
 
@@ -431,6 +440,7 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
   void initState() {
     super.initState();
     email = current_registration_email.value;
+    phone = current_registration_phone.value;
   }
 
   @override
@@ -516,7 +526,7 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
                 _buildHeader(),
                 const SizedBox(height: 32),
 
-                // Email (Read Only)
+                // Email (Read Only) — always present, required for creators.
                 _buildTextField(
                   hint: "Email",
                   icon: Icons.email_outlined,
@@ -525,14 +535,16 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
                 ),
                 const SizedBox(height: 16),
 
-                // Phone
-                _buildTextField(
-                  hint: "Phone Number",
-                  icon: Icons.phone_android_outlined,
-                  onSaved: (v) => phone = v!,
-                  validator: (v) => Validator.validatePhone(v),
-                ),
-                const SizedBox(height: 16),
+                // Phone (Read Only) — optional for creators, so only shown if provided.
+                if (phone.isNotEmpty) ...[
+                  _buildTextField(
+                    hint: "Phone Number",
+                    icon: Icons.phone_android_outlined,
+                    initialValue: phone,
+                    readOnly: true,
+                  ),
+                  const SizedBox(height: 16),
+                ],
 
                 // Password
                 _buildTextField(
@@ -553,6 +565,51 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
                   onSaved: (v) => password2 = v!,
                   validator: (v) =>
                       Validator.validateConfirmPassword(password, v),
+                ),
+                const SizedBox(height: 24),
+
+                _buildSectionLabel("About You (Optional)"),
+                const SizedBox(height: 12),
+
+                _buildTextField(
+                  hint: "Bio / Description",
+                  icon: Icons.info_outline_rounded,
+                  maxLines: 3,
+                  onSaved: (v) => description = v ?? '',
+                ),
+                const SizedBox(height: 16),
+
+                _buildSectionLabel("Social Media Links (Optional)"),
+                const SizedBox(height: 12),
+
+                _buildTextField(
+                  hint: "Instagram URL",
+                  icon: Icons.camera_alt_outlined,
+                  onSaved: (v) => instagramUrl = v ?? '',
+                ),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  hint: "Twitter / X URL",
+                  icon: Icons.alternate_email_rounded,
+                  onSaved: (v) => twitterUrl = v ?? '',
+                ),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  hint: "Facebook URL",
+                  icon: Icons.facebook_outlined,
+                  onSaved: (v) => facebookUrl = v ?? '',
+                ),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  hint: "YouTube URL",
+                  icon: Icons.play_circle_outline_rounded,
+                  onSaved: (v) => youtubeUrl = v ?? '',
+                ),
+                const SizedBox(height: 12),
+                _buildTextField(
+                  hint: "TikTok URL",
+                  icon: Icons.music_note_outlined,
+                  onSaved: (v) => tiktokUrl = v ?? '',
                 ),
                 const SizedBox(height: 12),
               ],
@@ -577,7 +634,7 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
         ),
         const SizedBox(height: 12),
         Text(
-          "Set up your secure credentials to finish creating your Tese Africa account.",
+          "Set up your secure credentials to finish creating your ${AppBrand.appName} account.",
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white.withOpacity(0.7),
@@ -589,12 +646,28 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
     );
   }
 
+  Widget _buildSectionLabel(String label) {
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Text(
+        label,
+        style: TextStyle(
+          color: Colors.white.withOpacity(0.5),
+          fontSize: 12,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.8,
+        ),
+      ),
+    );
+  }
+
   Widget _buildTextField({
     required String hint,
     required IconData icon,
     bool readOnly = false,
     String? initialValue,
     bool isPassword = false,
+    int maxLines = 1,
     FormFieldSetter<String>? onSaved,
     FormFieldValidator<String>? validator,
     ValueChanged<String>? onChanged,
@@ -603,6 +676,7 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
       readOnly: readOnly,
       initialValue: initialValue,
       obscureText: isPassword && hidePassword,
+      maxLines: isPassword ? 1 : maxLines,
       onSaved: onSaved,
       validator: validator,
       onChanged: onChanged,
@@ -624,7 +698,7 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
         hintStyle: const TextStyle(color: Colors.white30, fontSize: 14),
         filled: true,
         fillColor: Colors.white.withOpacity(0.05),
-        contentPadding: const EdgeInsets.symmetric(vertical: 18),
+        contentPadding: const EdgeInsets.symmetric(vertical: 18, horizontal: 16),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(15),
           borderSide: BorderSide(color: Colors.white.withOpacity(0.1)),
@@ -644,9 +718,63 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
         text: waiting_period.value?.status == true
             ? 'JOIN WAITING LIST'
             : 'COMPLETE REGISTRATION',
-        callback: () {
+        callback: () async {
           if (_formKey.currentState!.validate()) {
             _formKey.currentState!.save();
+
+            // Captured before any clearing below — SmatPay merchant registration
+            // (telephoneNumber) should still get whatever number was entered even
+            // if it never gets OTP-verified; only the account's own `phone` field
+            // (and thus login/identity use of it) requires verification.
+            final enteredPhone = phone;
+
+            // Email is always required and always verified.
+            final emailVerified = await showRegistrationOtpDialog(context, email);
+            if (!emailVerified || !mounted) return;
+
+            // Phone is optional. If provided, also attempt to verify it. If that
+            // fails (SMS gateway down, wrong code repeatedly, etc.), ask explicitly
+            // whether to proceed with email only rather than silently dropping it —
+            // if they decline, registration doesn't happen at all here.
+            if (phone.isNotEmpty) {
+              final phoneVerified = await showRegistrationOtpDialog(context, phone);
+              if (!mounted) return;
+              if (!phoneVerified) {
+                final continueWithEmailOnly = await showDialog<bool>(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (_) => AlertDialog(
+                    backgroundColor: const Color(0xFF1A1A2E),
+                    title: const Text(
+                      "Phone Not Verified",
+                      style: TextStyle(color: Colors.white),
+                    ),
+                    content: const Text(
+                      "We couldn't verify your phone number. Would you like to continue registration with just your email? You can add your phone later from your profile.",
+                      style: TextStyle(color: Colors.white70),
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: const Text(
+                          "Cancel",
+                          style: TextStyle(color: Colors.white54),
+                        ),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: Text(
+                          "Continue with Email",
+                          style: TextStyle(color: brandGreen),
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+                if (!mounted || continueWithEmailOnly != true) return;
+                setState(() => phone = '');
+              }
+            }
 
             Map<String, dynamic> registrationMap = {
               "name": widget.regDetailsModel.firstName,
@@ -676,8 +804,14 @@ class _RegisterDetailsWidgetState extends StateMVC<RegisterDetailsWidget> {
               "province": widget.regDetailsModel.province,
               "tradingName": widget.regDetailsModel.tradingName,
               "businessDescription": widget.regDetailsModel.businessDescription,
-              "telephoneNumber": phone,
+              "telephoneNumber": enteredPhone,
               "tradingAddress": widget.regDetailsModel.tradingAddress,
+              if (description.isNotEmpty) "description": description,
+              if (instagramUrl.isNotEmpty) "instagram_url": instagramUrl,
+              if (twitterUrl.isNotEmpty) "twitter_url": twitterUrl,
+              if (facebookUrl.isNotEmpty) "facebook_url": facebookUrl,
+              if (youtubeUrl.isNotEmpty) "youtube_url": youtubeUrl,
+              if (tiktokUrl.isNotEmpty) "tiktok_url": tiktokUrl,
             };
 
             if (!_con.loading) {

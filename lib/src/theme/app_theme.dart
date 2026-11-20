@@ -1,9 +1,10 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
-final Color brandGreen = const Color(0xFF00D285);
-final Color brandRed = const Color(0xFFFF4B2B);
+Color get brandGreen => AppBrand.primary;
+Color get brandRed => AppBrand.accent;
 
 final ThemeData lightTheme = ThemeData(
   brightness: Brightness.light,

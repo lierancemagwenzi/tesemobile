@@ -505,9 +505,11 @@ import 'package:intl/intl.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/content-creator/controller/creator_controller.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
+import 'package:smacredit/src/content-creator/widgets/create_short_video.dart';
 import 'package:smacredit/src/content-creator/widgets/video_description.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UnifiedPlaylistScreen extends StatefulWidget {
   final Playlist playlist;
@@ -704,7 +706,71 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
             isDark,
           ),
 
-          SizedBox(height: 10),
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(
+              'Mobile Only',
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+                color: isDark ? Colors.white : Colors.black,
+              ),
+            ),
+            subtitle: Text(
+              _con.playlist?.mobileOnly == true
+                  ? 'Enabled — web access is blocked. Exclusive content is protected from unauthorised browser access.'
+                  : 'Restrict this playlist to the mobile app only. Recommended for exclusive content to prevent unauthorised web access.',
+              style: TextStyle(
+                color: isDark ? Colors.white54 : Colors.black54,
+                fontSize: 12,
+              ),
+            ),
+            value: _con.playlist?.mobileOnly ?? false,
+            activeColor: const Color(0xFF00D285),
+            onChanged: (value) async {
+              final updated = await _con.setPlaylistMobileOnly({
+                'id': _con.playlist!.id,
+                'mobile_only': value,
+              });
+              if (updated != null) {
+                _con.listenForPlaylist(widget.playlist.id);
+              }
+            },
+          ),
+          if (_con.playlist?.type == 'paid' &&
+              _con.playlist?.isAudio != true &&
+              (_con.playlist?.shortsOnly == true ||
+               (_con.playlist?.videos?.any((v) => v.isShort == true) ?? false) ||
+               (_con.playlist?.videos?.length ?? 0) > 1)) ...[
+            _FreePreviewSetter(
+              playlist: _con.playlist!,
+              onApply: (count) async {
+                final ok = await _con.setPlaylistShortPreviews({
+                  'playlist_id': _con.playlist!.id,
+                  'count': count,
+                });
+                if (!context.mounted) return;
+                if (ok) {
+                  _con.listenForPlaylist(widget.playlist.id);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('First $count video${count == 1 ? '' : 's'} set as free preview'),
+                      backgroundColor: AppBrand.primary,
+                    ),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Failed to update free previews'),
+                      backgroundColor: Colors.redAccent,
+                    ),
+                  );
+                }
+              },
+            ),
+            _FreePreviewExplainerBanner(isDark: isDark),
+          ],
+          const SizedBox(height: 10),
           ViewEarningsButton(
             onTap: () {
               showModalBottomSheet(
@@ -819,6 +885,9 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
               ListTile(
                 onTap: () {
                   if (isComplete) {
+                    final videos = _con.playlist!.videos!;
+                    final canSetFreePreview = index == 0 ||
+                        (videos[index - 1].isFreePreview == true);
                     Navigator.pushNamed(
                       context,
                       '/UpdateVideoScreen',
@@ -826,6 +895,7 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
                         'video': video,
                         'playlist': _con.playlist,
                         'channel': widget.channel,
+                        'canSetFreePreview': canSetFreePreview,
                       },
                     ).then((e) => _con.listenForPlaylist(widget.playlist.id));
                   }
@@ -834,13 +904,55 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
                   video.title ?? '',
                   style: const TextStyle(fontWeight: FontWeight.bold),
                 ),
-                subtitle: Text(
-                  'Status: ${video.jobStatus ?? 'Processing'}',
-                  style: TextStyle(
-                    color: isComplete ? const Color(0xFF679E4F) : Colors.orange,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 13,
-                  ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _ProcessingStatusBadge(
+                      status: video.status,
+                      jobStatus: video.jobStatus,
+                      processingError: video.processingError,
+                    ),
+                    const SizedBox(height: 4),
+                    _VisibilityBadge(visibility: video.visibility),
+                    if (video.isFreePreview == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(Icons.lock_open_rounded, size: 13, color: AppBrand.primary),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Free Preview',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: AppBrand.primary,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    if (video.mobileOnly == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 4),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(Icons.phone_android, size: 13, color: Color(0xFF00D285)),
+                            const SizedBox(width: 4),
+                            const Text(
+                              'Mobile Only',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Color(0xFF00D285),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
                 ),
                 trailing: isComplete
                     ? const Icon(Icons.edit_note, color: Colors.grey)
@@ -858,35 +970,107 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
   }
 
   Widget _buildCreateVideoButton(BuildContext context) {
+    // Audio playlists — single Add Audio button
+    if (widget.playlist.isAudio == true) {
+      return _primaryButton(
+        label: 'Add Audio',
+        icon: Icons.music_note,
+        onTap: () => Navigator.pushNamed(
+          context,
+          '/AddVideoScreen',
+          arguments: widget.playlist,
+        ).then((_) => _con.listenForPlaylist(widget.playlist.id)),
+      );
+    }
+
+    // Shorts-only playlist — only allow shorts
+    if (widget.playlist.shortsOnly == true) {
+      return _shortButton(
+        onTap: () => Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => AddShortVideoScreen(playlist: widget.playlist),
+          ),
+        ).then((_) => _con.listenForPlaylist(widget.playlist.id)),
+      );
+    }
+
+    // Mixed playlist — allow both videos and shorts
+    return Row(
+      children: [
+        Expanded(
+          child: _primaryButton(
+            label: 'Add Video',
+            icon: Icons.video_call_rounded,
+            onTap: () => Navigator.pushNamed(
+              context,
+              '/AddVideoScreen',
+              arguments: widget.playlist,
+            ).then((_) => _con.listenForPlaylist(widget.playlist.id)),
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: _shortButton(
+            onTap: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => AddShortVideoScreen(playlist: widget.playlist),
+              ),
+            ).then((_) => _con.listenForPlaylist(widget.playlist.id)),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _primaryButton({
+    required String label,
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
     return Container(
-      width: double.infinity,
       height: 55,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(12),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+        gradient: LinearGradient(
+          colors: [AppBrand.primary, Color(0xFFBCCB4F)],
         ),
       ),
       child: ElevatedButton.icon(
-        onPressed: () {
-          Navigator.pushNamed(
-            context,
-            '/AddVideoScreen',
-            arguments: widget.playlist,
-          ).then((v) => _con.listenForPlaylist(widget.playlist.id));
-        },
-        icon: const Icon(Icons.add_circle_outline, color: Colors.white),
+        onPressed: onTap,
+        icon: Icon(icon, color: Colors.white, size: 20),
         label: Text(
-          widget.playlist.isAudio == true ? "Add Audio" : "Add Video",
-          style: TextStyle(
-            color: Colors.white,
-            fontWeight: FontWeight.bold,
-            fontSize: 16,
-          ),
+          label,
+          style: const TextStyle(
+              color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15),
         ),
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.transparent,
           shadowColor: Colors.transparent,
+        ),
+      ),
+    );
+  }
+
+  Widget _shortButton({required VoidCallback onTap}) {
+    return SizedBox(
+      height: 55,
+      child: OutlinedButton.icon(
+        onPressed: onTap,
+        icon: Icon(Icons.video_camera_back_outlined,
+            color: AppBrand.primary, size: 20),
+        label: Text(
+          'Add Short',
+          style: TextStyle(
+              color: AppBrand.primary,
+              fontWeight: FontWeight.bold,
+              fontSize: 15),
+        ),
+        style: OutlinedButton.styleFrom(
+          side: BorderSide(color: AppBrand.primary, width: 1.5),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         ),
       ),
     );
@@ -897,7 +1081,7 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
       padding: const EdgeInsets.only(bottom: 10.0),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: const Color(0xFF679E4F)),
+          Icon(icon, size: 18, color: AppBrand.primary),
           const SizedBox(width: 12),
           Text(
             "$label: ",
@@ -947,6 +1131,205 @@ class _UnifiedPlaylistScreenState extends StateMVC<UnifiedPlaylistScreen> {
   String formatVideoDate(DateTime? date) {
     if (date == null) return 'A time ago';
     return DateFormat('MMM d, yyyy').format(date);
+  }
+}
+
+class _FreePreviewSetter extends StatefulWidget {
+  final Playlist playlist;
+  final void Function(int count) onApply;
+
+  const _FreePreviewSetter({required this.playlist, required this.onApply});
+
+  @override
+  State<_FreePreviewSetter> createState() => _FreePreviewSetterState();
+}
+
+class _FreePreviewSetterState extends State<_FreePreviewSetter> {
+  late int _selectedCount;
+
+  @override
+  void initState() {
+    super.initState();
+    final currentFreeCount =
+        widget.playlist.videos?.where((v) => v.isFreePreview == true).length ?? 1;
+    _selectedCount = currentFreeCount.clamp(1, _maxCount);
+  }
+
+  int get _maxCount => (widget.playlist.videos?.length ?? 1).clamp(1, 20);
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final green = AppBrand.primary;
+
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: BoxDecoration(
+        color: isDark ? Colors.white.withOpacity(0.05) : Colors.grey.shade50,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: green.withOpacity(0.35)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.lock_open_rounded, color: green, size: 18),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              'Free preview episodes',
+              style: TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 14,
+                color: isDark ? Colors.white : Colors.black87,
+              ),
+            ),
+          ),
+          DropdownButton<int>(
+            value: _selectedCount,
+            underline: const SizedBox.shrink(),
+            dropdownColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+            style: TextStyle(
+              color: isDark ? Colors.white : Colors.black87,
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
+            items: List.generate(
+              _maxCount,
+              (i) => DropdownMenuItem(value: i + 1, child: Text('${i + 1}')),
+            ),
+            onChanged: (v) { if (v != null) setState(() => _selectedCount = v); },
+          ),
+          const SizedBox(width: 8),
+          TextButton(
+            onPressed: () => widget.onApply(_selectedCount),
+            style: TextButton.styleFrom(
+              backgroundColor: green,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+            ),
+            child: const Text('Apply', style: TextStyle(fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Translates the backend's raw video.status ('uploaded'/'processing'/'checking'/'ready') +
+// job_status ('PENDING'/'CHECKING'/'COMPLETE') + processing_error into one clear label for the
+// creator — the two raw fields alone are confusing (e.g. status:'uploaded' actually means the
+// file is up AND transcoding has started, not "just uploaded"), so this is the single place that
+// maps backend lifecycle state to what the creator actually needs to know: hasn't uploaded yet,
+// still uploading, still processing, hit an error (and is being retried), or ready to play.
+class _ProcessingStatusBadge extends StatelessWidget {
+  final String? status;
+  final String? jobStatus;
+  final String? processingError;
+
+  const _ProcessingStatusBadge({this.status, this.jobStatus, this.processingError});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = (status ?? '').toLowerCase();
+    final j = (jobStatus ?? '').toUpperCase();
+    final hasError = processingError != null && processingError!.trim().isNotEmpty;
+
+    final IconData icon;
+    final String label;
+    final Color color;
+
+    if (j == 'COMPLETE' || s == 'ready') {
+      icon = Icons.check_circle_outline_rounded;
+      label = 'Ready';
+      color = AppBrand.primary;
+    } else if (hasError) {
+      icon = Icons.error_outline_rounded;
+      label = 'Processing error — retrying';
+      color = Colors.redAccent;
+    } else if (s == 'processing' || s == 'checking') {
+      icon = Icons.cloud_upload_outlined;
+      label = 'Uploading video…';
+      color = Colors.orange;
+    } else if (s == 'uploaded') {
+      icon = Icons.autorenew_rounded;
+      label = 'Processing video…';
+      color = Colors.orange;
+    } else {
+      icon = Icons.hourglass_empty_rounded;
+      label = 'Pending upload';
+      color = Colors.grey;
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: color,
+                fontWeight: FontWeight.bold,
+                fontSize: 13,
+              ),
+            ),
+          ],
+        ),
+        if (hasError)
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Text(
+              processingError!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(color: Colors.grey, fontSize: 11),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _VisibilityBadge extends StatelessWidget {
+  final String? visibility;
+  const _VisibilityBadge({this.visibility});
+
+  @override
+  Widget build(BuildContext context) {
+    final v = (visibility ?? '').toLowerCase();
+    final IconData icon;
+    final String label;
+    final Color color;
+
+    if (v == 'visible') {
+      icon = Icons.visibility_outlined;
+      label = 'Visible';
+      color = const Color(0xFF00D285);
+    } else {
+      icon = Icons.visibility_off_outlined;
+      label = 'Not Visible';
+      color = Colors.grey;
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 13, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: color,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+      ],
+    );
   }
 }
 
@@ -1059,6 +1442,56 @@ class PostUploadDisclaimer extends StatelessWidget {
                   TextSpan(text: description),
                 ],
               ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _FreePreviewExplainerBanner extends StatelessWidget {
+  final bool isDark;
+  const _FreePreviewExplainerBanner({required this.isDark});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12, bottom: 4),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: const Color(0xFF00D285).withOpacity(0.08),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: const Color(0xFF00D285).withOpacity(0.25)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Icon(Icons.local_fire_department,
+              color: Color(0xFF00D285), size: 20),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Free Preview Episodes',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
+                    color: isDark ? Colors.white : Colors.black87,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'Let viewers watch the first few videos for free to get them hooked — then prompt them to pay to unlock the full series.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    height: 1.45,
+                    color: isDark ? Colors.white60 : Colors.black54,
+                  ),
+                ),
+              ],
             ),
           ),
         ],

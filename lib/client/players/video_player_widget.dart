@@ -35,9 +35,12 @@ import 'package:smacredit/src/content-creator/models/content_rating.dart';
 import 'package:smacredit/src/content-creator/models/video_stats_model.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/models/constants.dart';
+import 'package:smacredit/src/repositories/firestore_env.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TeseVideoPlayerWidget extends StatefulWidget {
   final Video video;
@@ -78,6 +81,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
   bool _showingAdWarning = false;
 
   Duration _lastPosition = Duration.zero;
+  int _lastPositionLoggedAtSecond = -1;
   final List<AdModel> backendAds = [];
 
   bool hasFetched = false;
@@ -90,6 +94,14 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
 
   bool _hasPlayerError = false;
   String _playerErrorMessage = '';
+
+  // Guards the one-time seek-to-resume-position + autoplay that should happen when a data
+  // source first initializes. Without this, BetterPlayerEventType.initialized can fire more
+  // than once for the same data source (HLS quality-switches/buffering recovery re-init the
+  // player internally) and each occurrence was unconditionally forcing .play() — which is why
+  // pressing pause appeared to "not work": the player would resume itself moments later on the
+  // next spurious initialized event.
+  bool _hasAutoStartedPlayback = false;
 
   late Stream<QuerySnapshot> _commentsCountStream;
   late Stream<QuerySnapshot> _commentsListStream;
@@ -307,6 +319,13 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
           _sendVideoView();
         }
       }
+
+      // Keep the last-watched position updated so resuming later lands close
+      // to where the viewer actually stopped, not just the initial view log.
+      if (currentSec - _lastPositionLoggedAtSecond >= 15) {
+        _lastPositionLoggedAtSecond = currentSec;
+        _con.logView(widget.video.id, positionSeconds: currentSec);
+      }
     }
 
     if (event.betterPlayerEventType == BetterPlayerEventType.progress &&
@@ -343,14 +362,13 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
         }
       }
     }
-
-    listenerAdded = true;
   }
 
   void _setupViewTracker() {
     if (listenerAdded == true) {
       return;
     }
+    listenerAdded = true;
     _betterPlayerController.addEventsListener(_onBetterPlayerEvent);
   }
 
@@ -392,7 +410,16 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
 
   Future<void> _sendVideoView() async {
     try {
-      VideoStatsModel? data = await _con.logView(widget.video.id);
+      final currentSec = _betterPlayerController
+          .videoPlayerController
+          ?.value
+          .position
+          .inSeconds;
+      VideoStatsModel? data = await _con.logView(
+        widget.video.id,
+        positionSeconds: currentSec,
+      );
+      _lastPositionLoggedAtSecond = currentSec ?? _lastPositionLoggedAtSecond;
 
       if (data != null) {
         setState(() {
@@ -436,6 +463,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
     stop();
     fetchSignedCookies().then((value) {
       getMedia();
@@ -450,10 +478,9 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
     _con.listenForPlaylistVideos(widget.video.playlistId ?? 0);
 
     final topLevelQuery = FirebaseFirestore.instance
-        .collection('videos')
+        .collection(videosCollectionName)
         .doc(widget.video.id.toString())
-        .collection('comments')
-        .where('parent_id', isEqualTo: "--");
+        .collection('comments');
     _commentsCountStream = topLevelQuery.snapshots();
     _commentsListStream = topLevelQuery.snapshots();
   }
@@ -471,6 +498,11 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
       media = mediaa;
       backendAds.clear();
       backendAds.addAll(mediaa.ads);
+      // Resume from where this viewer last left off, if we have a recorded position.
+      final lastWatchedSeconds = mediaa.video.lastWatchedPositionSeconds;
+      if (lastWatchedSeconds != null && lastWatchedSeconds > 0) {
+        _lastPosition = Duration(seconds: lastWatchedSeconds);
+      }
     });
     if (mediaa.hasAccess) {
       _setupPlayer(mediaa);
@@ -497,6 +529,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
 
   @override
   void dispose() {
+    WakelockPlus.disable();
     WidgetsBinding.instance.removeObserver(this);
     _betterPlayerController.removeEventsListener(_onBetterPlayerEvent);
     _betterPlayerController.dispose(forceDispose: true);
@@ -511,6 +544,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
   }
 
   void _setupPlayer(MediaResponse media) {
+    _hasAutoStartedPlayback = false;
     setState(() {
       _isAdPlaying = false;
       _currentAd = null;
@@ -521,7 +555,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
           enablePip: false,
           pipMenuIcon: Icons.minimize,
           enableMute: true,
-
+          enableFullscreen: true,
           progressBarHandleColor: brandRed,
           loadingColor: brandGreen,
           controlBarColor: Colors.black.withOpacity(0.3),
@@ -530,14 +564,27 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
     _betterPlayerController = BetterPlayerController(
       BetterPlayerConfiguration(
         aspectRatio: 16 / 9,
+        fullScreenAspectRatio: 16 / 9,
         autoPlay: true,
         fit: BoxFit.contain,
-        handleLifecycle:
-            true, // Set to false to manually control the player lifecycle
+        handleLifecycle: true,
+        allowedScreenSleep: false,
+        deviceOrientationsOnFullScreen: const [
+          DeviceOrientation.landscapeLeft,
+          DeviceOrientation.landscapeRight,
+        ],
+        deviceOrientationsAfterFullScreen: const [
+          DeviceOrientation.portraitUp,
+        ],
+        autoDetectFullscreenAspectRatio: true,
         eventListener: (event) {
           if (event.betterPlayerEventType ==
               BetterPlayerEventType.initialized) {
-            if (!_isAdPlaying) {
+            // Only seek+autoplay the FIRST time this data source initializes. BetterPlayer can
+            // re-emit `initialized` after HLS buffering recovery/quality switches, and this used
+            // to unconditionally call .play() every time — overriding a user-initiated pause.
+            if (!_isAdPlaying && !_hasAutoStartedPlayback) {
+              _hasAutoStartedPlayback = true;
               _betterPlayerController.seekTo(_lastPosition);
               _betterPlayerController.play();
             }
@@ -571,13 +618,11 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
 
     if (kDebugMode) {
       print("last position is ${_lastPosition.inSeconds}");
-    }
-    _betterPlayerController.seekTo(_lastPosition);
-    _betterPlayerController.play();
-    if (kDebugMode) {
       print("the_link_${media.video.output ?? ""}");
       print("Cookie ${cloudFrontCookieNotifier.value}");
     }
+    // Seek + play happen once, in the `initialized` event handler above — calling them here too
+    // was redundant (and raced with the event-driven path).
 
     if (backendAds.isNotEmpty && !hasInitialised) {
       _nextAd = backendAds[0];
@@ -1323,7 +1368,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
                             as Map<String, dynamic>;
 
                     // Extracting data safely
-                    String name = data['username'] ?? 'Tese User';
+                    String name = data['user_name'] ?? data['username'] ?? '${AppBrand.appName} User';
                     String text = data['comment'] ?? '';
                     Timestamp? ts = data['time'] as Timestamp?;
                     String timeStr = ts != null
@@ -1331,7 +1376,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
                         : "Just now";
 
                     String id = snapshot.data!.docs[index].id;
-                    return _commentTile(name, text, timeStr, 0, id);
+                    return _commentTile(name, text, timeStr, 0, id, data['user_id']?.toString());
                   },
                 );
               },
@@ -1421,13 +1466,40 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
     );
   }
 
+  Future<void> _confirmDeleteComment(String commentId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete comment?'),
+        content: const Text('This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await CommentService().deleteComment(widget.video.id, commentId);
+    }
+  }
+
   Widget _commentTile(
     String name,
     String text,
     String time,
     int likes,
-    String commentId,
-  ) {
+    String commentId, [
+    String? ownerId,
+  ]) {
+    final bool isOwner = ownerId != null &&
+        currentuser.value.user?.id != null &&
+        ownerId == currentuser.value.user!.id.toString();
     return Padding(
       padding: const EdgeInsets.only(bottom: 20, top: 12),
       child: Column(
@@ -1484,6 +1556,19 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
                             style: TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                         ),
+                        if (isOwner) ...[
+                          const SizedBox(width: 15),
+                          InkWell(
+                            onTap: () => _confirmDeleteComment(commentId),
+                            child: const Text(
+                              "Delete",
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],
@@ -1496,7 +1581,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
             padding: const EdgeInsets.only(left: 40.0), // Indent replies
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
-                  .collection('videos')
+                  .collection(videosCollectionName)
                   .doc(widget.video.id.toString())
                   .collection('comments')
                   .where('parent_id', isEqualTo: commentId)
@@ -1508,16 +1593,20 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
                 return Column(
                   children: snapshot.data!.docs.map((doc) {
                     final data = doc.data() as Map<String, dynamic>;
+                    String name =
+                        data['user_name'] ?? data['username'] ?? '${AppBrand.appName} User';
+                    String text = data['comment'] ?? '';
                     Timestamp? ts = data['time'] as Timestamp?;
                     String timeStr = ts != null
                         ? _formatTimestamp(ts)
                         : "Just now";
                     return _commentTile(
-                      data['username'],
-                      data['comment'],
+                      name,
+                      text,
                       timeStr,
                       0,
                       doc.id,
+                      data['user_id']?.toString(),
                     );
                   }).toList(),
                 );
@@ -1533,7 +1622,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
     return StreamBuilder<DocumentSnapshot>(
       // Listen to the comment for the total count
       stream: FirebaseFirestore.instance
-          .collection('videos')
+          .collection(videosCollectionName)
           .doc(videoId.toString())
           .collection('comments')
           .doc(commentId)
@@ -1545,7 +1634,7 @@ class _TeseVideoPlayerWidgetState extends StateMVC<TeseVideoPlayerWidget> {
         return StreamBuilder<DocumentSnapshot>(
           // Listen to see if THIS user liked THIS specific comment
           stream: FirebaseFirestore.instance
-              .collection('videos')
+              .collection(videosCollectionName)
               .doc(videoId.toString())
               .collection('comments')
               .doc(commentId)

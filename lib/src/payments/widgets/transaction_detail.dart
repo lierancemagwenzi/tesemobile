@@ -374,6 +374,7 @@ import 'package:intl/intl.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:smacredit/src/payments/models/transaction_model.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TransactionDetailScreen extends StatefulWidget {
   const TransactionDetailScreen({super.key, required this.transaction});
@@ -660,7 +661,7 @@ class _TransactionDetailScreenState extends State<TransactionDetailScreen> {
         ShareParams(
           files: [XFile(file.path)],
           text:
-              'Payment Receipt from Tese Africa: ${widget.transaction.payerReference}',
+              'Payment Receipt from ${AppBrand.appName}: ${widget.transaction.payerReference}',
         ),
       );
     } catch (e) {

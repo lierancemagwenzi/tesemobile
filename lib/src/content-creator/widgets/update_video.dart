@@ -3,7 +3,6 @@ import 'package:background_downloader/background_downloader.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:path_provider/path_provider.dart';
@@ -15,22 +14,26 @@ import 'package:smacredit/src/content-creator/models/tag_model.dart';
 import 'package:smacredit/src/content-creator/models/upload_response.dart';
 import 'package:smacredit/src/content-creator/widgets/success_dialog.dart';
 import 'package:smacredit/src/helpers/Message.dart';
+import 'package:smacredit/src/widgets/tese_crop_page.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomButtons.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
 import 'package:video_player/video_player.dart';
 import 'package:video_thumbnail/video_thumbnail.dart';
 import 'package:path/path.dart' as p;
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdateVideoScreen extends StatefulWidget {
   final Video video;
   final Playlist playlist;
   final Channel channel;
+  final bool canSetFreePreview;
   const UpdateVideoScreen({
     super.key,
     required this.video,
     required this.channel,
     required this.playlist,
+    this.canSetFreePreview = true,
   });
 
   @override
@@ -59,9 +62,11 @@ class _UpdateVideoScreenState extends StateMVC<UpdateVideoScreen> {
   String taskId = "";
   File? _logoImage;
   bool visibility = false;
+  bool _isFreePreview = false;
+  bool _mobileOnly = false;
 
   final ImagePicker _picker = ImagePicker();
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
 
   @override
   void initState() {
@@ -75,6 +80,8 @@ class _UpdateVideoScreenState extends StateMVC<UpdateVideoScreen> {
     _accessType = c.accessType ?? 'free';
     _selectedCurrency = c.currency ?? 'USD';
     visibility = widget.video.visibility?.toLowerCase() == 'visible';
+    _isFreePreview = widget.video.isFreePreview ?? false;
+    _mobileOnly = widget.video.mobileOnly ?? false;
   }
 
   // --- Logic Blocks ---
@@ -83,25 +90,20 @@ class _UpdateVideoScreenState extends StateMVC<UpdateVideoScreen> {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.image,
     );
-    if (result != null) {
-      File file = File(result.files.single.path!);
-      CroppedFile? croppedFile = await ImageCropper().cropImage(
-        sourcePath: file.path,
-        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop Image',
-            toolbarColor: brandGreen,
-            toolbarWidgetColor: Colors.white,
-            activeControlsWidgetColor: brandGreen,
+    if (result != null && mounted) {
+      final File? cropped = await Navigator.push<File>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TeseCropPage(
+            imageFile: File(result.files.single.path!),
+            aspectRatio: 1 / 1,
           ),
-          IOSUiSettings(title: 'Crop Image'),
-        ],
+        ),
       );
-
-      if (croppedFile != null) {
+      if (!mounted) return;
+      if (cropped != null) {
         setState(() {
-          _logoImage = File(croppedFile.path);
+          _logoImage = cropped;
           _con.updateVideoThumb(_logoImage!, widget.video.id);
         });
       }
@@ -169,10 +171,20 @@ class _UpdateVideoScreenState extends StateMVC<UpdateVideoScreen> {
               onPressed: () async {
                 bool? confirmed = await _showDeleteConfirmation(context);
                 if (confirmed == true) {
-                  Video? channel = await _con.deleteVideo({
+                  final success = await _con.deleteVideo({
                     "id": widget.video.id,
                   });
-                  if (channel != null) _showSuccess(context);
+                  if (!context.mounted) return;
+                  if (success) {
+                    _showSuccess(context);
+                  } else {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Failed to delete video. Please try again.'),
+                        backgroundColor: Colors.redAccent,
+                      ),
+                    );
+                  }
                 }
               },
               child: const Text(
@@ -233,15 +245,17 @@ class _UpdateVideoScreenState extends StateMVC<UpdateVideoScreen> {
                         onChanged: (val) =>
                             setState(() => _contentRating = val!),
                       ),
-                      _buildListTileDropdown(
-                        icon: Icons.lock_open,
-                        label: "Access Type",
-                        value: _accessType,
-                        items: ['free', 'paid'],
-                        textColor: textColor,
-                        onChanged: (val) => setState(() => _accessType = val!),
-                      ),
-                      if (_accessType == 'paid') ...[
+                      if (widget.playlist.type != 'paid') ...[
+                        _buildListTileDropdown(
+                          icon: Icons.lock_open,
+                          label: "Access Type",
+                          value: _accessType,
+                          items: ['free', 'paid'],
+                          textColor: textColor,
+                          onChanged: (val) => setState(() => _accessType = val!),
+                        ),
+                      ],
+                      if (_accessType == 'paid' && widget.playlist.type != 'paid') ...[
                         const SizedBox(height: 10),
                         Row(
                           children: [
@@ -312,6 +326,67 @@ class _UpdateVideoScreenState extends StateMVC<UpdateVideoScreen> {
                       "id": widget.video.id,
                     });
                     if (channel != null) setState(() => visibility = value);
+                  },
+                ),
+                const Divider(color: Colors.blueGrey),
+                // FREE PREVIEW (only for videos inside paid, non-audio playlists)
+                if (widget.playlist.type == 'paid' &&
+                    widget.playlist.isAudio != true) ...[
+                  SwitchListTile(
+                    title: Text(
+                      "Free Preview",
+                      style: TextStyle(
+                        color: widget.canSetFreePreview ? textColor : subTextColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    subtitle: Text(
+                      widget.canSetFreePreview
+                          ? (_isFreePreview
+                              ? "Visible to non-subscribers as a preview"
+                              : "Only subscribers can access this content")
+                          : "Free previews must be set sequentially — mark the previous video as a free preview first",
+                      style: TextStyle(color: subTextColor),
+                    ),
+                    value: _isFreePreview,
+                    activeColor: brandGreen,
+                    onChanged: widget.canSetFreePreview
+                        ? (bool value) async {
+                            Video? updated = await _con.setFreePreview({
+                              "id": widget.video.id,
+                              "is_free_preview": value,
+                            });
+                            if (updated != null) {
+                              setState(() => _isFreePreview = value);
+                            }
+                          }
+                        : null,
+                  ),
+                  const Divider(color: Colors.blueGrey),
+                ],
+                // MOBILE ONLY
+                SwitchListTile(
+                  title: Text(
+                    "Mobile Only",
+                    style: TextStyle(
+                      color: textColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  subtitle: Text(
+                    _mobileOnly
+                        ? "Enabled — web access is blocked. This video is protected from unauthorised browser access."
+                        : "Restrict to the mobile app only. Recommended for exclusive content to prevent unauthorised web access.",
+                    style: TextStyle(color: subTextColor, fontSize: 12),
+                  ),
+                  value: _mobileOnly,
+                  activeColor: const Color(0xFF00D285),
+                  onChanged: (bool value) async {
+                    Video? updated = await _con.setMobileOnly({
+                      "id": widget.video.id,
+                      "mobile_only": value,
+                    });
+                    if (updated != null) setState(() => _mobileOnly = value);
                   },
                 ),
                 const Divider(color: Colors.blueGrey),
@@ -714,7 +789,7 @@ class TrailerDisclaimerCard extends StatelessWidget {
       color: isDark ? Colors.white.withOpacity(0.05) : const Color(0xFFF0F9EF),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: const Color(0xFF679E4F).withOpacity(0.2)),
+        side: BorderSide(color: AppBrand.primary.withOpacity(0.2)),
       ),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
@@ -723,9 +798,9 @@ class TrailerDisclaimerCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                const Icon(
+                Icon(
                   Icons.video_library_rounded,
-                  color: Color(0xFF679E4F),
+                  color: AppBrand.primary,
                 ),
                 const SizedBox(width: 12),
                 Text(
@@ -754,8 +829,8 @@ class TrailerDisclaimerCard extends StatelessWidget {
                 icon: const Icon(Icons.add, size: 18),
                 label: const Text("SELECT TRAILER"),
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: const Color(0xFF679E4F),
-                  side: const BorderSide(color: Color(0xFF679E4F)),
+                  foregroundColor: AppBrand.primary,
+                  side: BorderSide(color: AppBrand.primary),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(8),
                   ),

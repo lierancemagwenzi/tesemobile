@@ -552,7 +552,7 @@
 //                     ),
 //                     child: const Icon(
 //                       Icons.check_circle,
-//                       color: Color(0xFF679E4F), // Your theme green
+//                       color: AppBrand.primary, // Your theme green
 //                       size: 60,
 //                     ),
 //                   ),
@@ -593,7 +593,7 @@
 //                       height: 50,
 //                       decoration: BoxDecoration(
 //                         gradient: const LinearGradient(
-//                           colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+//                           colors: [AppBrand.primary, Color(0xFFBCCB4F)],
 //                         ),
 //                         borderRadius: BorderRadius.circular(12),
 //                       ),
@@ -905,6 +905,7 @@ import 'package:smacredit/src/widgets/CustomOverlay.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 // --- Data Model kept as is ---
 class PaymentLinkDetails {

@@ -5,6 +5,7 @@ import 'package:smacredit/src/repositories/settings_repository.dart'
     as settingRepo;
 import 'package:smacredit/src/repositories/settings_repository.dart';
 import '../../main.dart' as main;
+import 'package:smacredit/src/brand/app_brand.dart';
 
 final AudioHandler audioHandler = main.teseAudioHandler;
 
@@ -88,7 +89,7 @@ class GlobalAudioProgressBar extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                         ),
                         subtitle: Text(
-                          mediaItem.artist ?? "Tese Africa",
+                          mediaItem.artist ?? "${AppBrand.appName}",
                           style: const TextStyle(
                             color: Colors.white54,
                             fontSize: 11,

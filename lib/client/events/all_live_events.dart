@@ -7,10 +7,15 @@ import 'package:smacredit/client/controller/client_user_controller.dart';
 import 'package:smacredit/client/events/client_live_event_details.dart';
 import 'package:smacredit/src/content-creator/events/models/event_model.dart';
 import 'package:smacredit/src/content-creator/events/widgets/empty_events.dart';
+import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ClientLiveEventsWidget extends StatefulWidget {
-  const ClientLiveEventsWidget({super.key});
+  // Set to false when embedded as a tab (see events_tabs.dart) so this screen's own
+  // AppBar doesn't stack on top of the tab switcher's.
+  final bool showAppBar;
+  const ClientLiveEventsWidget({super.key, this.showAppBar = true});
 
   @override
   _ClientLiveEventsWidgetState createState() => _ClientLiveEventsWidgetState();
@@ -94,14 +99,16 @@ class _ClientLiveEventsWidgetState extends StateMVC<ClientLiveEventsWidget> {
       loading: _con.loading && events.isEmpty,
       child: Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor, // Black
-        appBar: AppBar(
-          backgroundColor: Colors.transparent,
-          elevation: 0,
-          title: const Text(
-            "Explore Events",
-            style: TextStyle(fontWeight: FontWeight.w900, fontSize: 24),
-          ),
-        ),
+        appBar: widget.showAppBar
+            ? AppBar(
+                backgroundColor: Colors.transparent,
+                elevation: 0,
+                title: const Text(
+                  "Explore Events",
+                  style: TextStyle(fontWeight: FontWeight.w900, fontSize: 24),
+                ),
+              )
+            : null,
         body: Column(
           children: [
             Padding(
@@ -163,7 +170,11 @@ class _ClientLiveEventsWidgetState extends StateMVC<ClientLiveEventsWidget> {
         borderRadius: BorderRadius.circular(24),
         child: InkWell(
           onTap: () {
-            goToEvent(event);
+            UtilsHelper.ensureAuth(
+              context,
+              action: 'to view this event',
+              onAuthenticated: () => goToEvent(event),
+            );
           },
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,7 +241,7 @@ class _ClientLiveEventsWidgetState extends StateMVC<ClientLiveEventsWidget> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      "by ${event.organizer?.fullname ?? 'Tese Creator'}",
+                      "by ${event.organizer?.fullname ?? '${AppBrand.appName} Creator'}",
                       style: const TextStyle(color: Colors.grey, fontSize: 13),
                     ),
                     const Padding(
@@ -259,10 +270,19 @@ class _ClientLiveEventsWidgetState extends StateMVC<ClientLiveEventsWidget> {
                             LucideIcons.playCircle,
                           )
                         else if (!hasPurchased && !isPast)
-                          _actionButton(
-                            "GET TICKET",
-                            brandGreen,
-                            LucideIcons.ticket,
+                          GestureDetector(
+                            onTap: () {
+                              UtilsHelper.ensureAuth(
+                                context,
+                                action: 'to get a ticket for this event',
+                                onAuthenticated: () => goToEvent(event),
+                              );
+                            },
+                            child: _actionButton(
+                              "GET TICKET",
+                              brandGreen,
+                              LucideIcons.ticket,
+                            ),
                           )
                         else if (hasPurchased && !isLive && !isPast)
                           _actionButton(

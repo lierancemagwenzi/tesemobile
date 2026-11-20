@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:smacredit/src/repositories/firestore_env.dart';
 
 class CommentLikeService {
   final FirebaseFirestore _db = FirebaseFirestore.instance;
@@ -10,7 +11,7 @@ class CommentLikeService {
   ) async {
     // Reference to the specific comment
     DocumentReference commentRef = _db
-        .collection('videos')
+        .collection(videosCollectionName)
         .doc(videoId.toString())
         .collection('comments')
         .doc(commentId);

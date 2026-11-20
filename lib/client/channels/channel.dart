@@ -1,5 +1,6 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/foundation.dart';
+import 'package:smacredit/client/payments/visa_matercard_payment.dart';
 import 'package:flutter/material.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/client/channels/empty_widget.dart';
@@ -569,6 +570,7 @@ class _ClientChannelPlaylistsWidgetState
               payment.response?.paymentInitiationResponse?.paymentToken ?? '',
           amount:
               '${payment.purchase?.currency ?? ''}${payment.purchase?.amount?.toStringAsFixed(2) ?? '0.00'}',
+          method: 'innbucks',
         ),
       ),
     ).then((v) {
@@ -611,8 +613,7 @@ class _ClientChannelPlaylistsWidgetState
           Navigator.pushNamed(
             context,
             '/VisaMastercardPayment',
-            arguments:
-                res.response?.paymentInitiationResponse?.paymentCode ?? "",
+            arguments: VisaPaymentArgs(response: res, method: result.method),
           ).then((e) {
             _con.listenForChannel(widget.channel.id);
           });

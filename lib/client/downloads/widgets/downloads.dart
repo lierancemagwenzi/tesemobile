@@ -10,6 +10,7 @@ import 'package:smacredit/client/downloads/service.dart';
 import 'package:smacredit/client/downloads/storage_helper.dart';
 import 'package:smacredit/client/players/offline_audio_player.dart';
 import 'package:smacredit/client/players/offline_player.dart';
+import 'package:smacredit/client/players/offline_shorts_player.dart';
 import 'package:storage_space/storage_space.dart';
 
 class DownloadsScreen extends StatefulWidget {
@@ -68,23 +69,63 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                   if (!snapshot.hasData || snapshot.data!.isEmpty) {
                     return const Center(
                       child: Text(
-                        "Completed videos will appear here. Check you downloads on the system notifications",
+                        "Completed videos will appear here. Check your downloads on the system notifications",
                       ),
                     );
                   }
 
-                  return ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: snapshot.data!.length,
-                    itemBuilder: (context, index) {
-                      return _buildDownloadItem(
-                        snapshot.data![index],
-                        cardColor,
-                        isDark,
-                        allRecords: snapshot.data!,
-                        index: index,
-                      );
-                    },
+                  final all = snapshot.data!;
+                  final videos = all.where((r) => !r.isMusic && !r.isShort).toList();
+                  final music = all.where((r) => r.isMusic).toList();
+                  final shorts = all.where((r) => r.isShort).toList();
+
+                  return ListView(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 8, 32),
+                    children: [
+                      if (videos.isNotEmpty)
+                        _buildSection(
+                          icon: Icons.videocam_outlined,
+                          label: 'Videos',
+                          count: videos.length,
+                          color: Colors.blue,
+                          isDark: isDark,
+                          cardColor: cardColor,
+                          items: videos,
+                          allRecords: all,
+                        ),
+                      if (shorts.isNotEmpty)
+                        _buildSection(
+                          icon: Icons.local_fire_department,
+                          label: 'Moto',
+                          count: shorts.length,
+                          color: Colors.orange,
+                          isDark: isDark,
+                          cardColor: cardColor,
+                          items: shorts,
+                          allRecords: all,
+                          onPlayAll: () => Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              settings: const RouteSettings(name: '/OfflineShortsPlayer'),
+                              builder: (_) => OfflineShortsPlayerScreen(
+                                records: shorts,
+                                initialIndex: 0,
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (music.isNotEmpty)
+                        _buildSection(
+                          icon: Icons.music_note,
+                          label: 'Music',
+                          count: music.length,
+                          color: const Color(0xFF00D285),
+                          isDark: isDark,
+                          cardColor: cardColor,
+                          items: music,
+                          allRecords: all,
+                        ),
+                    ],
                   );
                 },
               ),
@@ -212,12 +253,122 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
     );
   }
 
+  Widget _buildSection({
+    required IconData icon,
+    required String label,
+    required int count,
+    required Color color,
+    required bool isDark,
+    required Color cardColor,
+    required List<DownloadRecord> items,
+    required List<DownloadRecord> allRecords,
+    VoidCallback? onPlayAll,
+  }) {
+    final sectionBg = isDark ? const Color(0xFF1C1C1E) : Colors.white;
+    final borderColor = isDark ? Colors.white10 : Colors.black12;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: sectionBg,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: borderColor),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ExpansionTile(
+          initiallyExpanded: true,
+          shape: const Border(),
+          collapsedShape: const Border(),
+          tilePadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+          childrenPadding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
+          // ── Header ──
+          leading: Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.12),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(icon, size: 16, color: color),
+          ),
+          title: Row(
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontWeight: FontWeight.bold,
+                  fontSize: 15,
+                  color: isDark ? Colors.white : Colors.black87,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                    color: color,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          iconColor: isDark ? Colors.white54 : Colors.black45,
+          collapsedIconColor: isDark ? Colors.white54 : Colors.black45,
+          // ── Children ──
+          children: [
+            // Play All row (Moto only)
+            if (onPlayAll != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: onPlayAll,
+                        icon: Icon(Icons.play_arrow_rounded,
+                            size: 18, color: color),
+                        label: Text(
+                          'Play All',
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, color: color),
+                        ),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(
+                              color: color.withValues(alpha: 0.5)),
+                          shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(10)),
+                          padding:
+                              const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            // Items
+            ...items.map(
+              (r) => _buildDownloadItem(r, cardColor, isDark,
+                  allRecords: allRecords),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildDownloadItem(
     DownloadRecord item,
     Color cardColor,
     bool isDark, {
     required List<DownloadRecord> allRecords,
-    required int index,
   }) {
     return FutureBuilder<int>(
       future: File("${directory?.path}/${item.fileName}").length(),
@@ -239,10 +390,22 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                   ),
                 ),
               );
+            } else if (item.isShort) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  settings: const RouteSettings(name: '/OfflineShortsPlayer'),
+                  builder: (context) => OfflineShortsPlayerScreen(
+                    records: [item],
+                    initialIndex: 0,
+                  ),
+                ),
+              );
             } else {
               Navigator.push(
                 context,
                 MaterialPageRoute(
+                  settings: const RouteSettings(name: '/OfflinePlayer'),
                   builder: (context) => OfflinePlayerScreen(
                     videoName: item.videoName,
                     videoId: item.videoId,
@@ -276,7 +439,9 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                       child: Icon(
                         item.isMusic
                             ? Icons.music_note
-                            : Icons.videocam_outlined,
+                            : item.isShort
+                                ? Icons.phone_android
+                                : Icons.videocam_outlined,
                         color: Colors.grey,
                       ),
                     ),
@@ -325,18 +490,36 @@ class _DownloadsScreenState extends State<DownloadsScreen> {
                         decoration: BoxDecoration(
                           color: item.isMusic
                               ? const Color(0xFF00D285).withOpacity(0.15)
-                              : Colors.blue.withOpacity(0.15),
+                              : item.isShort
+                                  ? Colors.orange.withOpacity(0.15)
+                                  : Colors.blue.withOpacity(0.15),
                           borderRadius: BorderRadius.circular(4),
                         ),
-                        child: Text(
-                          item.isMusic ? 'Music' : 'Video',
-                          style: TextStyle(
-                            fontSize: 11,
-                            fontWeight: FontWeight.w600,
-                            color: item.isMusic
-                                ? const Color(0xFF00D285)
-                                : Colors.blue,
-                          ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (item.isShort) ...[
+                              const Icon(Icons.local_fire_department,
+                                  size: 11, color: Colors.orange),
+                              const SizedBox(width: 3),
+                            ],
+                            Text(
+                              item.isMusic
+                                  ? 'Music'
+                                  : item.isShort
+                                      ? 'Moto'
+                                      : 'Video',
+                              style: TextStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: item.isMusic
+                                    ? const Color(0xFF00D285)
+                                    : item.isShort
+                                        ? Colors.orange
+                                        : Colors.blue,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       const SizedBox(height: 4),

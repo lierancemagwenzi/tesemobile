@@ -9,9 +9,12 @@ install! 'cocoapods',
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'
 
 project 'Runner', {
-  'Debug' => :debug,
-  'Profile' => :release,
-  'Release' => :release,
+  'Debug-tese' => :debug,
+  'Debug-strima' => :debug,
+  'Profile-tese' => :release,
+  'Profile-strima' => :release,
+  'Release-tese' => :release,
+  'Release-strima' => :release,
 }
 
 def flutter_root
@@ -42,6 +45,17 @@ target 'Runner' do
 end
 
 post_install do |installer|
+  # Upload dSYMs to Crashlytics on every Release/Profile build.
+  installer.pods_project.targets.each do |target|
+    if target.name == 'FirebaseCrashlytics'
+      target.build_configurations.each do |config|
+        if config.name != 'Debug'
+          config.build_settings['SWIFT_ACTIVE_COMPILATION_CONDITIONS'] ||= '$(inherited) '
+        end
+      end
+    end
+  end
+
   installer.pods_project.targets.each do |target|
     flutter_additional_ios_build_settings(target)
     target.build_configurations.each do |config|

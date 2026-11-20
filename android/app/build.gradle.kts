@@ -4,9 +4,9 @@ import java.io.FileInputStream
 plugins {
     id("com.android.application")
     id("kotlin-android")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
-    
+    id("com.google.gms.google-services")
+    id("com.google.firebase.crashlytics")
 }
 val keystoreProperties = Properties()
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -48,7 +48,8 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Overridden per-flavor below (see flavorDimensions/productFlavors) — this
+        // default only applies if a variant somehow doesn't pick a flavor.
         applicationId = "com.smatechgroup.tese"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -58,6 +59,23 @@ android {
         versionName = flutter.versionName
         multiDexEnabled=true
 
+    }
+
+    // White-label builds: same app, different backend/branding — see
+    // lib/src/brand/app_brand.dart for the Dart-side counterpart (AppBrand.current
+    // must be set to match, via the lib/main_tese.dart / lib/main_strima.dart entry
+    // points) and android/app/src/<flavor>/ for the per-flavor app name, launcher
+    // icon, deep-link hosts (AndroidManifest.xml overlay), and google-services.json.
+    flavorDimensions += "brand"
+    productFlavors {
+        create("tese") {
+            dimension = "brand"
+            applicationId = "com.smatechgroup.tese"
+        }
+        create("strima") {
+            dimension = "brand"
+            applicationId = "com.smatechgroup.strima"
+        }
     }
 
     buildTypes {
@@ -86,10 +104,10 @@ android {
     }
 }
 dependencies {
-    implementation(platform("com.google.firebase:firebase-bom:32.6.0"))
-   implementation("com.google.firebase:firebase-analytics")
-   coreLibraryDesugaring ("com.android.tools:desugar_jdk_libs:2.0.3")
-
+    implementation(platform("com.google.firebase:firebase-bom:33.0.0"))
+    implementation("com.google.firebase:firebase-analytics")
+    implementation("com.google.firebase:firebase-crashlytics")
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.0.3")
 }
 flutter {
     source = "../.."

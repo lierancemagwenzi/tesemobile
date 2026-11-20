@@ -232,7 +232,7 @@
 //         onPressed: () {
 //           if (_formKey.currentState!.validate()) {
 //             _formKey.currentState!.save();
-//             _con.sendForgotPassword({"email": email});
+//             _con.sendForgotPasswordV2({"identifier": identifier});
 //           }
 //         },
 //         child: const Text(
@@ -273,6 +273,7 @@ import 'package:smacredit/src/models/constants.dart';
 import '../../controller/LoginController.dart';
 import '../../../helpers/Message.dart';
 import '../../../helpers/Validator.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ForgotPasswordWidget extends StatefulWidget {
   final String? message;
@@ -285,7 +286,8 @@ class ForgotPasswordWidget extends StatefulWidget {
 
 class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
   final _formKey = GlobalKey<FormState>();
-  String email = '';
+  String identifier = '';
+  bool _isPhoneMode = false;
   late LoginController _con;
 
   _ForgotPasswordWidgetState() : super(LoginController()) {
@@ -316,39 +318,43 @@ class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
       resizeToAvoidBottomInset:
           true, // Set to true so keyboard doesn't hide the button
       backgroundColor: Colors.black,
-      body: Stack(
-        children: [
-          // 2. APP BAR / BACK BUTTON
-          Positioned(
-            top: MediaQuery.of(context).padding.top,
-            left: 10,
-            child: IconButton(
-              icon: const Icon(
-                Icons.arrow_back_ios_new,
-                color: Colors.white,
-                size: 20,
-              ),
-              onPressed: () => Navigator.pop(context),
-            ),
-          ),
-
-          // 3. GLASS CARD CONTENT
-          Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24.0),
-              child: _buildGlassCard(),
-            ),
-          ),
-
-          // 4. LOADING OVERLAY
-          if (_con.loading)
-            Container(
-              color: Colors.black54,
-              child: Center(
-                child: CircularProgressIndicator(color: brandGreen),
+      body: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => FocusScope.of(context).unfocus(),
+        child: Stack(
+          children: [
+            // 2. APP BAR / BACK BUTTON
+            Positioned(
+              top: MediaQuery.of(context).padding.top,
+              left: 10,
+              child: IconButton(
+                icon: const Icon(
+                  Icons.arrow_back_ios_new,
+                  color: Colors.white,
+                  size: 20,
+                ),
+                onPressed: () => Navigator.pop(context),
               ),
             ),
-        ],
+
+            // 3. GLASS CARD CONTENT
+            Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24.0),
+                child: _buildGlassCard(),
+              ),
+            ),
+
+            // 4. LOADING OVERLAY
+            if (_con.loading)
+              Container(
+                color: Colors.black54,
+                child: Center(
+                  child: CircularProgressIndicator(color: brandGreen),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -374,8 +380,10 @@ class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 _buildHeader(),
-                const SizedBox(height: 40),
-                _buildEmailField(),
+                const SizedBox(height: 30),
+                _buildIdentifierToggle(),
+                const SizedBox(height: 18),
+                _buildIdentifierField(),
                 const SizedBox(height: 35),
                 _buildSubmitButton(),
                 const SizedBox(height: 25),
@@ -393,7 +401,7 @@ class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
       children: [
         // Using local Icon fallback in case logo-light isn't ready
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (context, error, stackTrace) =>
               Icon(Icons.lock_reset_rounded, color: brandGreen, size: 60),
@@ -411,7 +419,7 @@ class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
         ),
         const SizedBox(height: 12),
         Text(
-          "Enter your registered email and we'll send you a link to reset your password.",
+          "Enter your registered email or phone number and we'll send you a code to reset your password.",
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white.withOpacity(0.6),
@@ -423,16 +431,64 @@ class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
     );
   }
 
-  Widget _buildEmailField() {
+  Widget _buildIdentifierToggle() {
+    Widget segment(String label, bool selected, VoidCallback onTap) {
+      return Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? brandGreen : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : Colors.white54,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.1)),
+      ),
+      child: Row(
+        children: [
+          segment("Email", !_isPhoneMode, () => setState(() => _isPhoneMode = false)),
+          segment("Phone", _isPhoneMode, () => setState(() => _isPhoneMode = true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdentifierField() {
     return TextFormField(
-      onSaved: (value) => email = value!,
-      validator: (value) =>
-          Validator.validateEmail(value), // Use specific email validation
+      key: ValueKey(_isPhoneMode),
+      keyboardType:
+          _isPhoneMode ? TextInputType.phone : TextInputType.emailAddress,
+      onSaved: (value) => identifier = value!,
+      validator: (value) => _isPhoneMode
+          ? Validator.validatePhone(value)
+          : Validator.validateEmail(value),
       style: const TextStyle(color: Colors.white),
       cursorColor: brandGreen,
       decoration: InputDecoration(
-        prefixIcon: const Icon(Icons.email_outlined, color: Colors.white38),
-        hintText: "Email Address",
+        prefixIcon: Icon(
+          _isPhoneMode ? Icons.phone_android_outlined : Icons.email_outlined,
+          color: Colors.white38,
+        ),
+        hintText: _isPhoneMode ? "e.g. +263771234567" : "Email Address",
         hintStyle: const TextStyle(color: Colors.white30),
         filled: true,
         fillColor: Colors.white.withOpacity(0.05),
@@ -474,7 +530,7 @@ class _ForgotPasswordWidgetState extends StateMVC<ForgotPasswordWidget> {
         onPressed: () {
           if (_formKey.currentState!.validate()) {
             _formKey.currentState!.save();
-            _con.sendForgotPassword({"email": email});
+            _con.sendForgotPasswordV2({"identifier": identifier});
           }
         },
         child: const Text(

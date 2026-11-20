@@ -7,6 +7,7 @@ import 'package:smacredit/client/controller/client_user_controller.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/models/UserModel.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 // Import your ClientUserController and Video model
 
 class MusicSearchView extends StatefulWidget {
@@ -185,7 +186,7 @@ class _MusicSearchViewState extends StateMVC<MusicSearchView> {
           style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
         ),
         subtitle: Text(
-          track.artist?.fullname ?? 'Tese Artist',
+          track.artist?.fullname ?? '${AppBrand.appName} Artist',
           style: const TextStyle(color: Colors.grey, fontSize: 12),
         ),
         trailing: const Icon(
@@ -417,7 +418,7 @@ class _PlaylistSearchViewState extends StateMVC<PlaylistSearchView> {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    "Playlist • ${playlist.channel?.creator?.fullname ?? 'Tese Africa'}",
+                    "Playlist • ${playlist.channel?.creator?.fullname ?? '${AppBrand.appName}'}",
                     style: TextStyle(
                       color: isDark ? Colors.white54 : Colors.black54,
                       fontSize: 13,

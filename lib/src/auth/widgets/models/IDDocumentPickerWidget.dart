@@ -176,32 +176,33 @@ class _IDPickerWidgetState extends StateMVC<IDPickerWidget> {
         final file = File(scannedDocuments[0]);
         print(" file: ${file.path}");
         if (type == 'front') {
-          var details = await extractIdDetailsFromImage(file);
-
-          print(details.toString());
-          // if (details.dob != null && details.idNumber != null) {
+          // OCR runs a second native (ML Kit) session immediately after the scanner's own
+          // native session tears down — if that throws anything other than a
+          // PlatformException, it used to be uncaught and skip setState() entirely, leaving
+          // the screen stuck on whatever half-torn-down state the scanner left behind
+          // (visually a black screen). The image itself is still valid even if OCR fails, so
+          // don't let extraction errors block the picker from ever updating.
+          IdDetails details = IdDetails();
+          try {
+            details = await extractIdDetailsFromImage(file);
+            print(details.toString());
+          } catch (e) {
+            print("ID text extraction failed (continuing without it): $e");
+          }
           frontImage = file;
-
           id_details.value = details;
-          // } else {
-          //   CustomMessageHandler().showErrorSnakeBar(
-          //     context,
-          //     'Please use a clear id image',
-          //   );
-
-          //   return;
-          // }
         } else {
           backImage = file;
         }
 
+        if (!mounted) return;
         setState(() {});
-
-        // setState(() {
-        //   _scannedDocuments = scannedDocuments;
-        // });
       }
     } on PlatformException {
+      scannedDocuments = 'Failed to get scanned documents.';
+      if (mounted) setState(() {});
+    } catch (e) {
+      print("scanDocument failed: $e");
       scannedDocuments = 'Failed to get scanned documents.';
     }
     print(scannedDocuments.toString());
@@ -342,52 +343,43 @@ class _IDPickerWidgetState extends StateMVC<IDPickerWidget> {
     }
   }
 
+  // Plain gallery/camera capture (image_picker) — used instead of the native document
+  // scanner (flutter_doc_scanner) for now, on both Android and iOS, since the scanner hits an
+  // OS-level RunningBoard entitlement failure ("Client not entitled" terminating the
+  // VisionKit extension process) on real iOS devices that leaves the screen black. The
+  // scanner code above (capture/scanDocument/scanDocumentUri) is left in place, just unused.
+  Future<void> _handlePickedImage(String type, File file) async {
+    if (type == 'front') {
+      // Same OCR auto-fill VerifyDetailsWidget relies on (id_details) — this is plain ML Kit
+      // text recognition on a still image, unrelated to the document-scanner extension issue,
+      // so it's safe to keep regardless of how the image was obtained.
+      IdDetails details = IdDetails();
+      try {
+        details = await extractIdDetailsFromImage(file);
+      } catch (e) {
+        print("ID text extraction failed (continuing without it): $e");
+      }
+      frontImage = file;
+      id_details.value = details;
+    } else {
+      backImage = file;
+    }
+    if (!mounted) return;
+    setState(() {});
+  }
+
   pickImage(String type) async {
     final XFile? image = await picker.pickImage(source: ImageSource.gallery);
     if (image != null) {
-      File file = File(image.path);
-      if (mounted) {
-        setState(() {
-          if (type == 'front') {
-            frontImage = file;
-          } else {
-            backImage = file;
-          }
-        });
-      }
+      await _handlePickedImage(type, File(image.path));
     }
   }
 
   takeImage(String type) async {
-    Navigator.pushNamed(context, '/IDScanner').then((value) {
-      print("popped");
-      if (value != null) {
-        File file = value as File;
-        if (mounted) {
-          setState(() {
-            if (type == 'front') {
-              frontImage = file;
-            } else {
-              backImage = file;
-            }
-          });
-        }
-      }
-    });
-    // final XFile? image = await picker.pickImage(source: ImageSource.camera);
-    // if(image!=null){
-    //   File file=File(image.path);
-    //   if(mounted) {
-    //     setState(() {
-    //       if (type == 'front') {
-    //         frontImage = file;
-    //       }
-    //       else {
-    //         backImage = file;
-    //       }
-    //     });
-    //   }
-    // }
+    final XFile? image = await picker.pickImage(source: ImageSource.camera);
+    if (image != null) {
+      await _handlePickedImage(type, File(image.path));
+    }
   }
 
   void showModal(String type) {
@@ -502,8 +494,10 @@ class _IDPickerWidgetState extends StateMVC<IDPickerWidget> {
                   CustomButtons.filledButton(
                     text: 'Front image',
                     callback: () {
-                      // showModal('front');
-                      capture("front");
+                      // Camera capture is disabled for ID picking for now — it's hitting a
+                      // real, reproducible AVFoundation hang on iOS (see showModal/takeImage,
+                      // left intact below to re-enable once that's resolved). Gallery-only.
+                      pickImage('front');
                     },
                   ),
                   const SizedBox(height: 8),
@@ -528,7 +522,7 @@ class _IDPickerWidgetState extends StateMVC<IDPickerWidget> {
                   CustomButtons.outlineButton(
                     text: 'Back Image',
                     callback: () {
-                      capture('back');
+                      pickImage('back');
                     },
                   ),
                   const SizedBox(height: 24),

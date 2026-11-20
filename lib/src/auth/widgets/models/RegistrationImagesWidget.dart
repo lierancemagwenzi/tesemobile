@@ -573,6 +573,7 @@ import '../../controller/LoginController.dart';
 import '../../models/RegistrationDocumentsModel.dart';
 import '../../models/UploadIDModel.dart';
 import '../liveness.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class RegistrationImagesWidget extends StatefulWidget {
   final CountryModel country;
@@ -592,7 +593,7 @@ class _RegistrationImagesWidgetState
   }
 
   // Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   final ImagePicker picker = ImagePicker();

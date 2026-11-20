@@ -597,7 +597,7 @@ MusicSearchResponse? musicSearchResponse;
     );
   }
 
-  Future<void> listenForPlaylist(int id) async {
+  Future<void> listenForPlaylist(int id,{bool loadChannel=false}) async {
     setState(() {
       loading = true;
       loadingStus = LoadingStus.loading;
@@ -623,6 +623,10 @@ MusicSearchResponse? musicSearchResponse;
           loading = false;
           loadingStus = LoadingStus.loaded;
         });
+        if(loadChannel){
+         listenForChannel(playlist?.channelId ?? 0);
+
+        }
       },
     );
   }
@@ -1301,6 +1305,13 @@ MusicSearchResponse? musicSearchResponse;
     return res;
   }
 
+  Future<MediaResponse?> getMediaBySlug(String slug) async {
+    setState(() => loading = true);
+    MediaResponse? res = await get_media_by_slug(slug);
+    setState(() => loading = false);
+    return res;
+  }
+
   Future<VideoStatsModel?> logLike(int id) async {
     setState(() {
       loading = true;
@@ -1314,12 +1325,12 @@ MusicSearchResponse? musicSearchResponse;
     return res;
   }
 
-  Future<VideoStatsModel?> logView(int id) async {
+  Future<VideoStatsModel?> logView(int id, {int? positionSeconds}) async {
     setState(() {
       loading = true;
     });
 
-    VideoStatsModel? res = await log_video_view(id);
+    VideoStatsModel? res = await log_video_view(id, positionSeconds: positionSeconds);
     setState(() {
       loading = false;
     });
@@ -1426,6 +1437,21 @@ MusicSearchResponse? musicSearchResponse;
     return res;
   }
 
+  Future<({PaystackPaymentResponse? data, String? errorMessage})> buyVideoPaystack(
+    Map map,
+  ) async {
+    setState(() {
+      loading = true;
+    });
+
+    final res = await make_video_payment_paystack(map);
+    setState(() {
+      loading = false;
+    });
+
+    return res;
+  }
+
   Future<PaymentResponseWrapper?> buyEvent(Map map) async {
     setState(() {
       loading = true;
@@ -1491,6 +1517,21 @@ MusicSearchResponse? musicSearchResponse;
     return res;
   }
 
+  Future<({PaystackPaymentResponse? data, String? errorMessage})> buyChannelPaystack(
+    Map map,
+  ) async {
+    setState(() {
+      loading = true;
+    });
+
+    final res = await make_channel_payment_paystack(map);
+    setState(() {
+      loading = false;
+    });
+
+    return res;
+  }
+
   Future<bool?> followCreator(Map map) async {
     setState(() {
       loading = true;
@@ -1547,6 +1588,20 @@ MusicSearchResponse? musicSearchResponse;
       loading = true;
     });
     PaymentResponseWrapper? res = await make_playlist_payment(map);
+    setState(() {
+      loading = false;
+    });
+
+    return res;
+  }
+
+  Future<({PaystackPaymentResponse? data, String? errorMessage})> buyPlaylistPaystack(
+    Map map,
+  ) async {
+    setState(() {
+      loading = true;
+    });
+    final res = await make_playlist_payment_paystack(map);
     setState(() {
       loading = false;
     });

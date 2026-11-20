@@ -1,0 +1,8 @@
+#include? "../../Pods/Target Support Files/Pods-Runner/Pods-Runner.debug-strima.xcconfig"
+#include "../../Flutter/Debug.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER=com.smatechgroup.strima
+APP_DISPLAY_NAME=Strima
+FLUTTER_TARGET=lib/main_strima.dart
+GOOGLE_REVERSED_CLIENT_ID=com.googleusercontent.apps.30534407998-dqkmtuc24afo2b75r8ai1ncmq369oddc
+GOOGLE_IOS_CLIENT_ID=30534407998-dqkmtuc24afo2b75r8ai1ncmq369oddc.apps.googleusercontent.com
+GOOGLE_SERVER_CLIENT_ID=30534407998-ch2jrjekb4bm5nuqi7m0u0rg0h13fctl.apps.googleusercontent.com

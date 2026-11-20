@@ -12,7 +12,28 @@
           "package_name": "com.smatechgroup.tese"
         }
       },
-      "oauth_client": [],
+      "oauth_client": [
+        {
+          "client_id": "663952460068-g254b5519h4gtpbsa6ur6d5vv9u1mrmd.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.smatechgroup.tese",
+            "certificate_hash": "9b2ef22a051688e09e378c2eedf77271324bc04e"
+          }
+        },
+        {
+          "client_id": "663952460068-o8phdi7f6e88rir0h31n1170ev5fuvjg.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.smatechgroup.tese",
+            "certificate_hash": "0fc7ee515b09f0ed5ba1bb5e9d3c768661f53a63"
+          }
+        },
+        {
+          "client_id": "663952460068-voa766k7d7ma3h5dl12nf40i5fi71il7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
       "api_key": [
         {
           "current_key": "AIzaSyBGBo-zhqIU_1vdaClT8cKgZ9FySBUeT7U"
@@ -20,7 +41,19 @@
       ],
       "services": {
         "appinvite_service": {
-          "other_platform_oauth_client": []
+          "other_platform_oauth_client": [
+            {
+              "client_id": "663952460068-voa766k7d7ma3h5dl12nf40i5fi71il7.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "663952460068-rjkkdh64n1p64dmf97c7978b68vk32q4.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.smatechgoup.tese"
+              }
+            }
+          ]
         }
       }
     }

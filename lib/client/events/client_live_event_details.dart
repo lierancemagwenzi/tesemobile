@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:smacredit/client/payments/visa_matercard_payment.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -18,6 +19,7 @@ import 'package:smacredit/src/content-creator/events/models/event_model.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ClientEventDetailsScreen extends StatefulWidget {
   final EventModel event;
@@ -105,8 +107,7 @@ class _ClientEventDetailsScreenState
           Navigator.pushNamed(
             context,
             '/VisaMastercardPayment',
-            arguments:
-                res.response?.paymentInitiationResponse?.paymentCode ?? "",
+            arguments: VisaPaymentArgs(response: res, method: result.method),
           ).then((e) {
             _con.listenForEvent(widget.event.id);
           });
@@ -161,6 +162,7 @@ class _ClientEventDetailsScreenState
           Navigator.push(
             context,
             MaterialPageRoute<void>(
+              settings: const RouteSettings(name: '/LiveEventPlayer'),
               builder: (context) => TeseLiveEventScreen(
                 eventModel: _con.eventModel!,
                 streamUnlockModel: details!,
@@ -172,6 +174,7 @@ class _ClientEventDetailsScreenState
         Navigator.push(
           context,
           MaterialPageRoute<void>(
+            settings: const RouteSettings(name: '/LiveEventPlayer'),
             builder: (context) => TeseStreamViewer(
               eventModel: _con.eventModel!,
               streamUnlockModel: details!,
@@ -314,7 +317,7 @@ class _ClientEventDetailsScreenState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              _con.eventModel?.organizer?.fullname ?? "Tese Creator",
+              _con.eventModel?.organizer?.fullname ?? "${AppBrand.appName} Creator",
               style: const TextStyle(fontWeight: FontWeight.bold),
             ),
             const Text(
@@ -387,6 +390,7 @@ class _ClientEventDetailsScreenState
               payment.response?.paymentInitiationResponse?.paymentToken ?? '',
           amount:
               '${payment.purchase?.currency ?? ''}${payment.purchase?.amount?.toStringAsFixed(2) ?? '0.00'}',
+          method: 'innbucks',
         ),
       ),
     ).then((v) {

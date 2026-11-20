@@ -296,6 +296,7 @@ import 'package:smacredit/src/models/UserModel.dart';
 import 'package:smacredit/src/models/constants.dart';
 import '../../controller/LoginController.dart';
 import '../../../helpers/Validator.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ResetPasswordWidget extends StatefulWidget {
   final UserModel userModel;
@@ -422,7 +423,7 @@ class _ResetPasswordWidgetState extends StateMVC<ResetPasswordWidget> {
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (c, e, s) =>
               Icon(Icons.vpn_key_outlined, color: brandGreen, size: 60),

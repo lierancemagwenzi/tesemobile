@@ -4,6 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:smacredit/client/services/comment_service.dart';
+import 'package:smacredit/src/repositories/firestore_env.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TeseLiveCommentsOverlay extends StatefulWidget {
   final String eventId;
@@ -65,7 +68,7 @@ class _TeseLiveCommentsOverlayState extends State<TeseLiveCommentsOverlay> {
       // 2. REMOVE THE 'await' and the '.timeout'
       // By not awaiting, we trigger the write and move to the next line immediately.
       FirebaseFirestore.instance
-          .collection('live-events')
+          .collection(liveEventsCollectionName)
           .doc(widget.eventId)
           .collection('comments')
           .add({
@@ -118,7 +121,7 @@ class _TeseLiveCommentsOverlayState extends State<TeseLiveCommentsOverlay> {
                 },
                 child: StreamBuilder<QuerySnapshot>(
                   stream: FirebaseFirestore.instance
-                      .collection('live-events')
+                      .collection(liveEventsCollectionName)
                       .doc(widget.eventId)
                       .collection('comments')
                       .orderBy('createdAt', descending: false)
@@ -141,8 +144,12 @@ class _TeseLiveCommentsOverlayState extends State<TeseLiveCommentsOverlay> {
                         final data = docs[index].data() as Map<String, dynamic>;
                         return 1 == 1
                             ? _buildCommentItem(
-                                data['userName'],
-                                data['comment'],
+                                data['userName'] ??
+                                    data['username'] ??
+                                    '${AppBrand.appName} User',
+                                data['comment'] ?? '',
+                                commentId: docs[index].id,
+                                ownerId: data['userId'],
                               )
                             : _buildCommentRow(data);
                       },
@@ -160,60 +167,103 @@ class _TeseLiveCommentsOverlayState extends State<TeseLiveCommentsOverlay> {
     );
   }
 
-  Widget _buildCommentItem(String user, String msg, {bool isTip = false}) {
+  Future<void> _confirmDeleteComment(String commentId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete comment?'),
+        content: const Text('This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: Colors.redAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await CommentService().deleteLiveComment(widget.eventId, commentId);
+    }
+  }
+
+  Widget _buildCommentItem(
+    String user,
+    String msg, {
+    bool isTip = false,
+    String? commentId,
+    dynamic ownerId,
+  }) {
+    final bool isOwner =
+        commentId != null &&
+        ownerId != null &&
+        widget.currentUser['id'] != null &&
+        ownerId.toString() == widget.currentUser['id'].toString();
+
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: UnconstrainedBox(
         alignment: Alignment.centerLeft,
-        child: Container(
-                          width: MediaQuery.of(context).size.width * 0.6,
+        child: GestureDetector(
+          onLongPress: isOwner ? () => _confirmDeleteComment(commentId) : null,
+          child: Container(
+            width: MediaQuery.of(context).size.width * 0.6,
 
-          child: ClipRRect(
-            
-            borderRadius: BorderRadius.circular(12),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                color: isTip ? Colors.red.withOpacity(0.3) : Colors.black26,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
                 child: Container(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text: "$user  ",
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  color: isTip ? Colors.red.withOpacity(0.3) : Colors.black26,
+                  child: Container(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        RichText(
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                text: "$user  ",
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
                               ),
-                            ),
-                            // TextSpan(
-                            //   text: msg,
-                            //   style: const TextStyle(
-                            //     fontSize: 13,
-                            //     color: Colors.white70,
-                            //   ),
-                            // ),
-                          ],
+                              // TextSpan(
+                              //   text: msg,
+                              //   style: const TextStyle(
+                              //     fontSize: 13,
+                              //     color: Colors.white70,
+                              //   ),
+                              // ),
+                            ],
+                          ),
                         ),
-                      ),
-                      RichText(
-                        text: TextSpan(
-                          children: [
-                            TextSpan(
-                              text: msg,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                color: Colors.white70,
+                        RichText(
+                          text: TextSpan(
+                            children: [
+                              TextSpan(
+                                text: msg,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  color: Colors.white70,
+                                ),
                               ),
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),

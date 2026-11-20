@@ -218,7 +218,7 @@
 //           ? null
 //           : () {
 //               Map map = {
-//                 "email": widget.userModel.user?.email,
+//                 "email": _displayIdentifier,
 //                 "token": widget.userModel.token,
 //               };
 //               _con.resendOTP(map, widget.userModel.token ?? '');
@@ -266,7 +266,7 @@
 //         onPressed: isComplete
 //             ? () {
 //                 Map map = {
-//                   "email": widget.userModel.user?.email,
+//                   "email": _displayIdentifier,
 //                   "otp": otp,
 //                   "token": widget.userModel.token,
 //                 };
@@ -296,12 +296,22 @@ import 'package:otp_text_field/style.dart';
 import 'package:smacredit/src/models/UserModel.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart'; // Using your overlay
 import '../../controller/LoginController.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class OTPWidget extends StatefulWidget {
   final UserModel userModel;
   final String action;
+  // The exact identifier (email or phone) the OTP was actually sent to — passed
+  // through from the login form so this screen reflects the right channel,
+  // independent of whether userModel.user parsed a full profile back.
+  final String? identifier;
 
-  const OTPWidget({super.key, required this.userModel, required this.action});
+  const OTPWidget({
+    super.key,
+    required this.userModel,
+    required this.action,
+    this.identifier,
+  });
 
   @override
   _OTPWidgetState createState() => _OTPWidgetState();
@@ -319,7 +329,7 @@ class _OTPWidgetState extends StateMVC<OTPWidget> {
   OtpFieldController otpController = OtpFieldController();
 
   // Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   @override
@@ -401,19 +411,25 @@ class _OTPWidgetState extends StateMVC<OTPWidget> {
     );
   }
 
+  bool get _isPhoneChannel =>
+      widget.identifier != null && !widget.identifier!.contains('@');
+
+  String get _displayIdentifier =>
+      widget.identifier ?? widget.userModel.user?.email ?? "";
+
   Widget _buildHeader() {
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (c, e, s) =>
               Icon(Icons.shield_outlined, color: brandGreen, size: 60),
         ),
         const SizedBox(height: 20),
-        const Text(
-          "VERIFY EMAIL",
-          style: TextStyle(
+        Text(
+          _isPhoneChannel ? "VERIFY PHONE NUMBER" : "VERIFY EMAIL",
+          style: const TextStyle(
             color: Colors.white,
             fontSize: 22,
             fontWeight: FontWeight.bold,
@@ -432,7 +448,7 @@ class _OTPWidgetState extends StateMVC<OTPWidget> {
             children: [
               const TextSpan(text: "Enter the 6-digit code sent to\n"),
               TextSpan(
-                text: widget.userModel.user?.email ?? "",
+                text: _displayIdentifier,
                 style: TextStyle(
                   color: brandGreen,
                   fontWeight: FontWeight.bold,
@@ -476,7 +492,7 @@ class _OTPWidgetState extends StateMVC<OTPWidget> {
           ? null
           : () {
               Map map = {
-                "email": widget.userModel.user?.email,
+                "email": _displayIdentifier,
                 "token": widget.userModel.token,
               };
               _con.resendOTP(map, widget.userModel.token ?? '');
@@ -517,7 +533,7 @@ class _OTPWidgetState extends StateMVC<OTPWidget> {
         onPressed: isComplete
             ? () {
                 Map map = {
-                  "email": widget.userModel.user?.email,
+                  "email": _displayIdentifier,
                   "otp": otp,
                   "token": widget.userModel.token,
                 };

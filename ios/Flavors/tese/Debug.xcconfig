@@ -1,0 +1,8 @@
+#include? "../../Pods/Target Support Files/Pods-Runner/Pods-Runner.debug-tese.xcconfig"
+#include "../../Flutter/Debug.xcconfig"
+PRODUCT_BUNDLE_IDENTIFIER=com.smatechgoup.tese
+APP_DISPLAY_NAME=Tese
+FLUTTER_TARGET=lib/main_tese.dart
+GOOGLE_REVERSED_CLIENT_ID=com.googleusercontent.apps.663952460068-rjkkdh64n1p64dmf97c7978b68vk32q4
+GOOGLE_IOS_CLIENT_ID=663952460068-rjkkdh64n1p64dmf97c7978b68vk32q4.apps.googleusercontent.com
+GOOGLE_SERVER_CLIENT_ID=663952460068-voa766k7d7ma3h5dl12nf40i5fi71il7.apps.googleusercontent.com

@@ -21,8 +21,10 @@ import 'package:smacredit/client/services/comment_like.dart';
 import 'package:smacredit/client/services/comment_service.dart';
 import 'package:smacredit/main.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
+import 'package:smacredit/src/repositories/firestore_env.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TeseAudioPlayerScreen extends StatefulWidget {
   // final Video video;
@@ -58,6 +60,9 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
       getMedia();
     });
     _loadExistingDownloads();
+
+    final videoId = teseAudioHandler.currentVideo?.id;
+    if (videoId != null) _con.listenForVideoStats(videoId);
 
     _positionSubscription = AudioService.position.listen((position) {
       final duration =
@@ -100,10 +105,9 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
     if (_commentStreamVideoId == videoId) return;
     _commentStreamVideoId = videoId;
     final topLevelQuery = FirebaseFirestore.instance
-        .collection('videos')
+        .collection(videosCollectionName)
         .doc(videoId.toString())
-        .collection('comments')
-        .where('parent_id', isEqualTo: "--");
+        .collection('comments');
     _commentsCountStream = topLevelQuery.snapshots();
     _commentsListStream = topLevelQuery.snapshots();
   }
@@ -191,8 +195,8 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
       await teseAudioHandler.loadAudio(
         teseAudioHandler.currentVideo?.output ?? "",
         teseAudioHandler.currentVideo?.id ?? 0,
-        teseAudioHandler.currentVideo?.title ?? "Tese Audio",
-        artist: "Tese Africa",
+        teseAudioHandler.currentVideo?.title ?? "${AppBrand.appName} Audio",
+        artist: "${AppBrand.appName}",
         artUrl: teseAudioHandler.currentVideo?.thumbnailUrl,
         // ads: teseAudioHandler.ads,
       );
@@ -387,6 +391,24 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
               color: isDark ? Colors.white60 : Colors.black54,
             ),
           ),
+          if (_con.videoStatsModel != null) ...[
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Icon(Icons.headphones,
+                    size: 14,
+                    color: isDark ? Colors.white38 : Colors.black38),
+                const SizedBox(width: 4),
+                Text(
+                  '${_con.videoStatsModel!.views} plays',
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isDark ? Colors.white38 : Colors.black38,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ],
       ),
     );
@@ -891,14 +913,14 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
                     final data =
                         snapshot.data!.docs[index].data()
                             as Map<String, dynamic>;
-                    final String name = data['username'] ?? 'Tese User';
+                    final String name = data['user_name'] ?? data['username'] ?? '${AppBrand.appName} User';
                     final String text = data['comment'] ?? '';
                     final Timestamp? ts = data['time'] as Timestamp?;
                     final String timeStr = ts != null
                         ? _formatTimestamp(ts)
                         : "Just now";
                     final String id = snapshot.data!.docs[index].id;
-                    return _commentTile(videoId, name, text, timeStr, id);
+                    return _commentTile(videoId, name, text, timeStr, id, data['user_id']?.toString());
                   },
                 );
               },
@@ -909,13 +931,40 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
     );
   }
 
+  Future<void> _confirmDeleteComment(int videoId, String commentId) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete comment?'),
+        content: const Text('This action cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      await CommentService().deleteComment(videoId, commentId);
+    }
+  }
+
   Widget _commentTile(
     int videoId,
     String name,
     String text,
     String time,
-    String commentId,
-  ) {
+    String commentId, [
+    String? ownerId,
+  ]) {
+    final bool isOwner = ownerId != null &&
+        currentuser.value.user?.id != null &&
+        ownerId == currentuser.value.user!.id.toString();
     return Padding(
       padding: const EdgeInsets.only(bottom: 20, top: 12),
       child: Column(
@@ -955,6 +1004,19 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
                             style: TextStyle(fontSize: 12, color: Colors.grey),
                           ),
                         ),
+                        if (isOwner) ...[
+                          const SizedBox(width: 15),
+                          InkWell(
+                            onTap: () => _confirmDeleteComment(videoId, commentId),
+                            child: const Text(
+                              "Delete",
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: Colors.redAccent,
+                              ),
+                            ),
+                          ),
+                        ],
                       ],
                     ),
                   ],
@@ -966,7 +1028,7 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
             padding: const EdgeInsets.only(left: 40.0),
             child: StreamBuilder<QuerySnapshot>(
               stream: FirebaseFirestore.instance
-                  .collection('videos')
+                  .collection(videosCollectionName)
                   .doc(videoId.toString())
                   .collection('comments')
                   .where('parent_id', isEqualTo: commentId)
@@ -978,16 +1040,20 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
                 return Column(
                   children: snapshot.data!.docs.map((doc) {
                     final data = doc.data() as Map<String, dynamic>;
+                    final String name =
+                        data['user_name'] ?? data['username'] ?? '${AppBrand.appName} User';
+                    final String text = data['comment'] ?? '';
                     final Timestamp? ts = data['time'] as Timestamp?;
                     final String timeStr = ts != null
                         ? _formatTimestamp(ts)
                         : "Just now";
                     return _commentTile(
                       videoId,
-                      data['username'],
-                      data['comment'],
+                      name,
+                      text,
                       timeStr,
                       doc.id,
+                      data['user_id']?.toString(),
                     );
                   }).toList(),
                 );
@@ -1002,7 +1068,7 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
   Widget _commentLikeButton(String commentId, int videoId, int userId) {
     return StreamBuilder<DocumentSnapshot>(
       stream: FirebaseFirestore.instance
-          .collection('videos')
+          .collection(videosCollectionName)
           .doc(videoId.toString())
           .collection('comments')
           .doc(commentId)
@@ -1012,7 +1078,7 @@ class _TeseAudioPlayerScreenState extends StateMVC<TeseAudioPlayerScreen> {
         final int likesCount = data?['likes_count'] ?? 0;
         return StreamBuilder<DocumentSnapshot>(
           stream: FirebaseFirestore.instance
-              .collection('videos')
+              .collection(videosCollectionName)
               .doc(videoId.toString())
               .collection('comments')
               .doc(commentId)

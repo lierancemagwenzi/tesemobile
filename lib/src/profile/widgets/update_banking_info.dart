@@ -500,6 +500,7 @@ import 'package:smacredit/src/payments/controller/payment_controller.dart';
 import 'package:smacredit/src/payments/models/currencyModel.dart';
 import 'package:smacredit/src/profile/models/account_info.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdateBankingInfoWidget extends StatefulWidget {
   final AccountInfo accountInfo;
@@ -800,7 +801,7 @@ class _UpdateBankingInfoWidgetState extends StateMVC<UpdateBankingInfoWidget> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         gradient: LinearGradient(
-          colors: [const Color(0xFF679E4F), Colors.yellow.shade700],
+          colors: [AppBrand.primary, Colors.yellow.shade700],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),

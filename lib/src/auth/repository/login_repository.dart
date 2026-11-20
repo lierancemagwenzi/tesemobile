@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_auth/firebase_auth.dart' as fb;
 import 'package:flutter/foundation.dart';
 import 'package:global_configuration/global_configuration.dart';
 
@@ -22,6 +23,14 @@ import '../controller/shared_preferences_helper.dart';
 import '../models/ExtractIDModel.dart';
 import '../models/LoginResponse.dart';
 import '../models/SignUpModel.dart';
+
+/// Thrown when registration is rejected with a specific reason (e.g. "Phone
+/// already taken", "Email already taken") so the UI can show it verbatim
+/// instead of a generic error.
+class RegistrationRejectedException implements Exception {
+  final String message;
+  RegistrationRejectedException(this.message);
+}
 
 final http.Client client = RetryClient(
   http.Client(),
@@ -68,7 +77,6 @@ Future<UserModel?> renew_token(String token) async {
   final response = await client.post(
     Uri.parse(renewUrl),
     headers: {
-      // Send the old token for verification/renewal
       'Authorization': 'Bearer ${token}',
       'Content-Type': 'application/json',
     },
@@ -80,17 +88,22 @@ Future<UserModel?> renew_token(String token) async {
 
     if (user != null) {
       TokenService.setToken(user.token ?? '');
+      currentuser.value = user;
 
-      currentuser.value = user; // Update the stored token
+      final fbToken = user.user?.fireBaseToken;
+      if (fbToken != null && fbToken.isNotEmpty) {
+        try {
+          await fb.FirebaseAuth.instance.signInWithCustomToken(fbToken);
+        } catch (e) {
+          if (kDebugMode) print('Firebase sign-in after renew_token failed: $e');
+        }
+      }
+
       return user;
     }
   }
 
-  // Handle renewal failure (e.g., redirect to login)
-  // TokenStorage.token = null;
-  if (kDebugMode) {
-    print('Failed to renew token. User must re-login.');
-  }
+  if (kDebugMode) print('Failed to renew token. User must re-login.');
   return null;
 }
 
@@ -147,7 +160,6 @@ Future<UserModel?> google_registration(
   String idToken, {
   required String firstName,
   required String lastName,
-  int? countryId,
 }) async {
   final String url =
       '${GlobalConfiguration().getValue('api_base_url')}/auth/google-register';
@@ -159,7 +171,6 @@ Future<UserModel?> google_registration(
         "idToken": idToken,
         "first_name": firstName,
         "last_name": lastName,
-        if (countryId != null) "country_id": countryId,
       }),
     );
 
@@ -236,7 +247,6 @@ Future<UserModel?> apple_registration(
   String identityToken, {
   required String firstName,
   required String lastName,
-  int? countryId,
 }) async {
   final String url =
       '${GlobalConfiguration().getValue('api_base_url')}/auth/apple-register';
@@ -249,7 +259,6 @@ Future<UserModel?> apple_registration(
         "platform": "ios",
         "first_name": firstName,
         "last_name": lastName,
-        if (countryId != null) "country_id": countryId,
       }),
     );
 
@@ -596,6 +605,61 @@ Future<User?> get_client_account_info(Map map) async {
   }
 }
 
+/// Profile-settings flow: confirms the already-verified [identifier] (via a prior
+/// sendRegistrationOtp/verifyRegistrationOtp round-trip) as permanently verified
+/// on the logged-in user's own account.
+/// Sets the logged-in user's email or phone — adding one they don't have yet, or
+/// replacing an existing one. The identifier must already have a completed OTP
+/// verification on file (via sendRegistrationOtp / showRegistrationOtpDialog) — the
+/// backend refuses to write anything otherwise.
+Future<({bool success, String? message})> update_identifier(String identifier) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/update-identifier';
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode({"identifier": identifier}),
+        )
+        .timeout(const Duration(seconds: 10));
+    final decoded = response.body.isNotEmpty ? json.decode(response.body) : {};
+    return (
+      success: response.statusCode == 200,
+      message: decoded is Map ? decoded['message'] as String? : null,
+    );
+  } catch (e) {
+    print(e);
+    return (success: false, message: null);
+  }
+}
+
+Future<bool> verifyMyIdentifier(String identifier) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/verify-my-identifier';
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode({"identifier": identifier}),
+        )
+        .timeout(Duration(seconds: 10));
+    return response.statusCode == 200;
+  } catch (e) {
+    print(e);
+    return false;
+  }
+}
+
 Future<AccountInfo?> get_account_banks(Map map) async {
   print("#account user");
   final String url =
@@ -634,7 +698,7 @@ Future<AccountInfo?> get_account_banks(Map map) async {
 Future<SignUpModel?> registerClient(Map map) async {
   print("#register client");
   final String url =
-      '${GlobalConfiguration().getValue('api_base_url')}/registration/client-register';
+      '${GlobalConfiguration().getValue('api_base_url')}/registration/client-register-v2';
   final client = new http.Client();
   try {
     final response = await client
@@ -667,7 +731,7 @@ Future<SignUpModel?> registerClient(Map map) async {
 Future<SignUpModel?> registerUser(Map map) async {
   print("#register user");
   final String url =
-      '${GlobalConfiguration().getValue('api_base_url')}/registration/register';
+      '${GlobalConfiguration().getValue('api_base_url')}/registration/register-v2';
   final client = new http.Client();
   try {
     final response = await client
@@ -683,6 +747,9 @@ Future<SignUpModel?> registerUser(Map map) async {
 
       SignUpModel userModel = SignUpModel.fromJson(json.decode(response.body));
       return userModel;
+    } else if (response.statusCode == 401) {
+      final message = json.decode(response.body)['message'];
+      throw RegistrationRejectedException(message ?? 'Registration was rejected');
     } else {
       return null;
     }
@@ -691,6 +758,8 @@ Future<SignUpModel?> registerUser(Map map) async {
     return null;
   } on SocketException catch (e) {
     return null;
+  } on RegistrationRejectedException {
+    rethrow;
   } on Error catch (e) {
     print("error");
     print(e.stackTrace);
@@ -767,6 +836,85 @@ Future<bool?> check_email(Map map) async {
     print("error");
     print(e.stackTrace);
     return null;
+  }
+}
+
+/// Generalized email-or-phone version of `check_email`, for the single-screen
+/// supporter registration flow where the user picks either identifier type.
+Future<({bool? valid, String? message})> check_identifier(String identifier) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/registration/check-identifier';
+  final client = http.Client();
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          body: json.encode({"identifier": identifier}),
+        )
+        .timeout(const Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      final decoded = json.decode(response.body);
+      return (valid: decoded['valid'] == true, message: decoded['message'] as String?);
+    }
+    return (valid: null, message: null);
+  } on TimeoutException {
+    return (valid: null, message: 'Check your network connection');
+  } on SocketException {
+    return (valid: null, message: 'Check your network connection');
+  } catch (e) {
+    print(e);
+    return (valid: null, message: null);
+  }
+}
+
+/// `smsFailed` is true specifically when the backend understood the request
+/// but the SMS gateway couldn't deliver to this number (it only reliably
+/// covers Zimbabwean numbers) — distinct from a generic network/server
+/// failure, so the UI can offer "use email instead" rather than just "retry".
+Future<({bool success, bool smsFailed, String? message})> sendRegistrationOtp(
+  String identifier,
+) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/registration/send-verification-otp';
+  final client = new http.Client();
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          body: json.encode({"identifier": identifier}),
+        )
+        .timeout(Duration(seconds: 10));
+    if (response.statusCode == 200) {
+      return (success: true, smsFailed: false, message: null);
+    }
+    final decoded = response.body.isNotEmpty ? json.decode(response.body) : {};
+    final message = decoded is Map ? decoded['message'] as String? : null;
+    final smsFailed = decoded is Map && decoded['sms_failed'] == true;
+    return (success: false, smsFailed: smsFailed, message: message);
+  } catch (e) {
+    print(e);
+    return (success: false, smsFailed: false, message: null);
+  }
+}
+
+Future<bool> verifyRegistrationOtp(String identifier, String otp) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/registration/verify-verification-otp';
+  final client = new http.Client();
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          body: json.encode({"identifier": identifier, "otp": otp}),
+        )
+        .timeout(Duration(seconds: 10));
+    return response.statusCode == 200;
+  } catch (e) {
+    print(e);
+    return false;
   }
 }
 
@@ -865,6 +1013,43 @@ Future<UserModel?> forgotPassword(Map map) async {
   print(map);
   final String url =
       '${GlobalConfiguration().getValue('api_base_url')}/auth/forgot-passowrd';
+  final client = new http.Client();
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+          body: json.encode(map),
+        )
+        .timeout(Duration(seconds: 6));
+
+    print(response.body);
+    if (response.statusCode == 200) {
+      UserModel userModel = UserModel.fromJson(json.decode(response.body));
+      return userModel;
+    } else {
+      return null;
+    }
+  } on TimeoutException catch (e) {
+    print(e.message);
+    return null;
+  } on SocketException catch (e) {
+    return null;
+  } on Error catch (e) {
+    print("error");
+    print(e.stackTrace);
+    return null;
+  }
+}
+
+// v2: accepts {"identifier": ...} (email or phone) instead of v1's hardcoded {"email": ...} —
+// same response shape (token + user), still consumed by the existing /login/verify-otp and
+// /login/reset-password endpoints, so no other repo changes were needed.
+Future<UserModel?> forgotPasswordV2(Map map) async {
+  print("#forgotPasswordV2 user");
+  print(map);
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/forgot-password-v2';
   final client = new http.Client();
   try {
     final response = await client
@@ -1120,7 +1305,7 @@ Future<LoginResponseModel?> LoginappUser(Map map) async {
   SharedPreferences prefs = await SharedPreferences.getInstance();
   print("#login user");
   final String url =
-      '${GlobalConfiguration().getValue('api_base_url')}/auth/login';
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/login-v2';
   final client = new http.Client();
   try {
     final response = await client
@@ -1132,12 +1317,37 @@ Future<LoginResponseModel?> LoginappUser(Map map) async {
         .timeout(const Duration(seconds: 60));
     print(response.body);
     if (response.statusCode == 200) {
-      UserModel userModel = UserModel.fromJson(json.decode(response.body));
+      final decoded = json.decode(response.body);
+      UserModel userModel = UserModel.fromJson(decoded);
       await prefs.setString('user_details', response.body);
-      return LoginResponseModel(userModel: userModel);
+      // Only creators still need to complete an OTP step after this (see
+      // requires_otp below); for everyone else this token is the final one,
+      // so persist it now instead of waiting on a verify-otp call that will
+      // never happen.
+      TokenService.setToken(userModel.token ?? '');
+      return LoginResponseModel(
+        userModel: userModel,
+        requiresOtp: decoded['requires_otp'] == true,
+      );
     } else if (response.statusCode == 401) {
       return LoginResponseModel(
         message: "Incorrect username or password, please contact support",
+        userModel: null,
+      );
+    } else if (response.statusCode == 403) {
+      final body = json.decode(response.body);
+      if (body['token'] != null) {
+        // Account not verified for this identifier — a fresh OTP was just sent.
+        // No 'user' object is returned yet (that only comes back after OTP
+        // verification), so build a UserModel with just the token needed to
+        // authenticate the resend/verify-otp calls.
+        UserModel userModel = UserModel(token: body['token'] as String?);
+        return LoginResponseModel(userModel: userModel, requiresOtp: true);
+      }
+      // Hard rejection — e.g. login attempted via a channel that was never
+      // verified for this account. No OTP was sent, nothing to verify here.
+      return LoginResponseModel(
+        message: body['message'] as String? ?? "Account not verified",
         userModel: null,
       );
     } else {
@@ -1503,6 +1713,56 @@ Future<List<CountryModel>> get_countries() async {
   }
 }
 
+Future<Map<String, String>?> get_contact_us_settings() async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/contact-us-settings';
+  final client = http.Client();
+  try {
+    final response = await client
+        .get(
+          Uri.parse(url),
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+        )
+        .timeout(const Duration(seconds: 30));
+
+    if (response.statusCode == 200) {
+      final Map<String, dynamic> decoded = jsonDecode(response.body);
+      return decoded.map((key, value) => MapEntry(key, (value ?? '') as String));
+    }
+    return null;
+  } on TimeoutException {
+    return null;
+  } on SocketException {
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+/// Admin feature flag (settings.the_key = 'phone_signup_enabled'). Defaults to true (matches
+/// pre-existing behavior) if the request fails, so a network hiccup never silently hides phone
+/// sign-up for everyone.
+Future<bool> get_phone_signup_enabled() async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/phone-signup-setting';
+  final client = http.Client();
+  try {
+    final response = await client
+        .get(
+          Uri.parse(url),
+          headers: {HttpHeaders.contentTypeHeader: 'application/json'},
+        )
+        .timeout(const Duration(seconds: 15));
+    if (response.statusCode == 200) {
+      final decoded = json.decode(response.body);
+      return decoded['enabled'] != false;
+    }
+    return true;
+  } catch (e) {
+    return true;
+  }
+}
+
 Future<WaitingPeriodModel?> check_waiting_period() async {
   print("#check_waiting_period user");
   final String url =
@@ -1589,13 +1849,49 @@ Future<LoginResponseModel?> register(Map body) async {
   }
 }
 
+/// Approves a TV sign-in code (from a QR code scanned on a TV) on behalf of
+/// the currently logged-in user. Returns a message on both success and
+/// failure so the UI can show the server's reason (e.g. "Code expired").
+Future<({bool success, String message})> tv_approve(String code) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/auth/tv-approve';
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode({"code": code}),
+        )
+        .timeout(const Duration(seconds: 15));
+
+    final decoded = response.body.isNotEmpty ? json.decode(response.body) : {};
+    if (response.statusCode == 200) {
+      return (success: true, message: decoded['message'] as String? ?? 'TV signed in');
+    }
+    return (
+      success: false,
+      message: decoded['message'] as String? ?? 'Something went wrong. Try again',
+    );
+  } on TimeoutException {
+    return (success: false, message: 'Check your network connection');
+  } on SocketException {
+    return (success: false, message: 'Check your network connection');
+  } catch (e) {
+    if (kDebugMode) print('tv_approve error: $e');
+    return (success: false, message: 'Something went wrong. Try again');
+  }
+}
+
 Future<UserModel?> renewToken(String token) async {
   final response = await client.post(
     Uri.parse(
       '${GlobalConfiguration().getValue('api_base_url')}/auth/renew-token',
     ),
     headers: {
-      // Send the old token for verification/renewal
       'Authorization': 'Bearer $token',
       'Content-Type': 'application/json',
     },
@@ -1607,16 +1903,21 @@ Future<UserModel?> renewToken(String token) async {
 
     if (user != null) {
       TokenService.setToken(user.token ?? '');
+      currentuser.value = user;
 
-      currentuser.value = user; // Update the stored token
+      final fbToken = user.user?.fireBaseToken;
+      if (fbToken != null && fbToken.isNotEmpty) {
+        try {
+          await fb.FirebaseAuth.instance.signInWithCustomToken(fbToken);
+        } catch (e) {
+          if (kDebugMode) print('Firebase sign-in after renewToken failed: $e');
+        }
+      }
+
       return user;
     }
   }
 
-  // Handle renewal failure (e.g., redirect to login)
-  // TokenStorage.token = null;
-  if (kDebugMode) {
-    print('Failed to renew token. User must re-login.');
-  }
+  if (kDebugMode) print('Failed to renew token. User must re-login.');
   return null;
 }

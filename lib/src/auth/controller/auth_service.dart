@@ -1,7 +1,7 @@
 import 'package:google_sign_in/google_sign_in.dart';
 
 class AuthService {
-  static const String _webClientId = '861792777675-h57k0qrh9j0qlm3nkj56p4v948q7kh7h.apps.googleusercontent.com';
+  static const String _webClientId = '663952460068-voa766k7d7ma3h5dl12nf40i5fi71il7.apps.googleusercontent.com';
   // Define your scopes in a list
   final List<String> _scopes = ['email', 'profile'];
 

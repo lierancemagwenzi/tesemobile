@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:smacredit/src/services/analytics_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:global_configuration/global_configuration.dart';
 import 'package:http/http.dart' as http;
@@ -11,6 +14,15 @@ class RetryClient extends http.BaseClient {
   final http.Client _inner;
   final String renewUrl =
       '${GlobalConfiguration().getValue('api_base_url')}/auth/renew-token';
+
+  /// Shared across all RetryClient instances so concurrent 401s from different
+  /// clients all wait on the same in-flight renewal rather than each firing one.
+  static Completer<String?>? _renewalCompleter;
+
+  /// The token value whose renewal already failed. Any subsequent 401 carrying
+  /// this same token skips renewal entirely — the token is unrecoverable.
+  /// Cleared when a fresh token is successfully issued.
+  static String? _lastFailedToken;
 
   RetryClient(this._inner);
 
@@ -84,39 +96,71 @@ class RetryClient extends http.BaseClient {
     return newRequest;
   }
 
+  void _attachCrashlyticsUser() {
+    final user = currentuser.value.user;
+    if (user != null) {
+      FirebaseCrashlytics.instance.setUserIdentifier('${user.id}');
+      FirebaseCrashlytics.instance.setCustomKey('email', user.email ?? '');
+      FirebaseCrashlytics.instance.setCustomKey('name', '${user.name ?? ''} ${user.lastname ?? ''}'.trim());
+      FirebaseCrashlytics.instance.setCustomKey('user_type', user.userType ?? '');
+      AnalyticsService.instance.setUser(id: user.id ?? 0, userType: user.userType ?? '');
+    } else {
+      FirebaseCrashlytics.instance.setUserIdentifier('');
+      AnalyticsService.instance.clearUser();
+    }
+  }
+
   @override
   Future<http.StreamedResponse> send(http.BaseRequest request) async {
-    // 1. Send the original request
+    _attachCrashlyticsUser();
+    // 1. Send the original request.
     var response = await _inner.send(request);
 
-    // 2. Check for 403/401 error
-    if (response.statusCode == 403 || response.statusCode == 401) {
-      print('Token expired. Attempting to renew...');
-
-      // Consume the body of the failed response before renewal
+    // 2. Only intercept 401 / 403 when a user is logged in and the token has
+    //    not already been proven unrenewable.
+    if ((response.statusCode == 401 || response.statusCode == 403) &&
+        currentuser.value.token != null &&
+        currentuser.value.token != _lastFailedToken) {
+      // Consume the body so the socket is freed.
       await response.stream.bytesToString();
 
-      // 3. Try to renew the token
-      final UserModel? renewalSuccess = await _renewToken(
-        currentuser.value.token ?? '',
-      );
+      String? newToken;
 
-      if (renewalSuccess != null) {
-        print('Renewal successful. Retrying original request...');
+      if (_renewalCompleter != null) {
+        // Another concurrent request already started a renewal — wait for it.
+        if (kDebugMode) print('[RetryClient] Renewal in progress, waiting...');
+        newToken = await _renewalCompleter!.future;
+      } else {
+        // We are the first — own the renewal.
+        _renewalCompleter = Completer<String?>();
+        final tokenBeforeRenewal = currentuser.value.token ?? '';
+        if (kDebugMode) print('[RetryClient] Token expired. Renewing...');
+        try {
+          final UserModel? user = await _renewToken(tokenBeforeRenewal);
+          newToken = user?.token;
+          if (newToken != null) {
+            _lastFailedToken = null; // fresh token — clear the failed marker
+            if (kDebugMode) print('[RetryClient] Renewal successful.');
+          } else {
+            _lastFailedToken = tokenBeforeRenewal; // mark as unrenewable
+            if (kDebugMode) print('[RetryClient] Renewal failed — token marked unrenewable.');
+          }
+          _renewalCompleter!.complete(newToken);
+        } catch (e) {
+          if (kDebugMode) print('[RetryClient] Renewal error: $e');
+          _lastFailedToken = currentuser.value.token;
+          _renewalCompleter!.complete(null);
+        } finally {
+          _renewalCompleter = null;
+        }
+      }
 
-        // 4. Clone the request with the new token
-        final http.BaseRequest retriedRequest = _cloneRequest(
-          request,
-          currentuser.value.token!,
-        );
-
-        // 5. Send the retried request
-        return _inner.send(retriedRequest);
+      if (newToken != null) {
+        final http.BaseRequest retried = _cloneRequest(request, newToken);
+        return _inner.send(retried);
       }
     }
 
-    // Return the original response (or unhandled error response)
-    // Convert StreamedResponse back to a standard response structure for return
     return http.StreamedResponse(
       response.contentLength == null ? Stream.empty() : response.stream,
       response.statusCode,

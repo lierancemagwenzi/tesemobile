@@ -1,6 +1,7 @@
 
 import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TeseLandingScreen extends StatelessWidget {
   const TeseLandingScreen({super.key});
@@ -121,7 +122,7 @@ class TeseLandingScreen extends StatelessWidget {
             border: Border.all(color: Colors.white.withOpacity(0.1)),
           ),
           child: Image.asset(
-            "assets/images/icon.png",
+            AppBrand.iconAsset,
             height: 80,
             width: 80,
             fit: BoxFit.contain,
@@ -147,7 +148,7 @@ class TeseLandingScreen extends StatelessWidget {
         children: [
           const TextSpan(text: "Welcome to "),
           TextSpan(
-            text: "Tese",
+            text: AppBrand.appName,
             style: TextStyle(
               color: brandGreen,
               shadows: [

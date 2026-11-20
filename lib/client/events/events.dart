@@ -6,10 +6,15 @@ import 'package:smacredit/client/events/client_live_event_details.dart';
 import 'package:smacredit/client/events/upcoming_events.dart';
 import 'package:smacredit/src/content-creator/events/models/event_model.dart';
 import 'package:smacredit/src/theme/app_theme.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 // --- LIVE EVENTS WIDGET ---
 class LiveEventsWidget extends StatefulWidget {
-  const LiveEventsWidget({super.key});
+  // Set to false when embedded as a tab (see events_tabs.dart) so this screen's own
+  // AppBar (and its "EXPLORE" shortcut, redundant once there's a sibling Explore tab)
+  // doesn't stack on top of the tab switcher's.
+  final bool showAppBar;
+  const LiveEventsWidget({super.key, this.showAppBar = true});
 
   @override
   _LiveEventsWidgetState createState() => _LiveEventsWidgetState();
@@ -64,44 +69,45 @@ class _LiveEventsWidgetState extends StateMVC<LiveEventsWidget> {
 
     return Scaffold(
       backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        automaticallyImplyLeading: false,
-        elevation: 0,
-        centerTitle: true,
-        title: Text("Tese Africa"),
-        actions: [
-          Padding(
-            padding: const EdgeInsets.only(right: 8.0),
-            child: TextButton(
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute<void>(
-                    builder: (context) => ClientLiveEventsWidget(),
+      appBar: widget.showAppBar
+          ? AppBar(
+              backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+              automaticallyImplyLeading: false,
+              elevation: 0,
+              centerTitle: true,
+              title: Text(AppBrand.appName),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8.0),
+                  child: TextButton(
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (context) => ClientLiveEventsWidget(),
+                        ),
+                      ).then((e) {
+                        _con.listenForEventDashboad();
+                      });
+                    },
+                    style: TextButton.styleFrom(
+                      foregroundColor: const Color(0xFF00D285), // Your brandGreen
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 0.5,
+                      ),
+                    ),
+                    child: const Text("EXPLORE"),
                   ),
-                ).then((e) {
-                  _con.listenForEventDashboad();
-                });
-              },
-              style: TextButton.styleFrom(
-                foregroundColor: const Color(0xFF00D285), // Your brandGreen
-                textStyle: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w900,
-                  letterSpacing: 0.5,
                 ),
-              ),
-              child: const Text("EXPLORE"),
-            ),
-          ),
-        ],
-      ),
+              ],
+            )
+          : null,
       body: SingleChildScrollView(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            _buildHeader(),
             _buildSectionHeader("Live Now", true, '/LiveEvents', () {
               Navigator.push(
                 context,
@@ -149,35 +155,6 @@ class _LiveEventsWidgetState extends StateMVC<LiveEventsWidget> {
             const SizedBox(height: 100),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildHeader() {
-    return Padding(
-      padding: const EdgeInsets.all(20),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: brandRed,
-            radius: 25,
-            child: const Icon(Icons.sensors, color: Colors.white, size: 28),
-          ),
-          const SizedBox(width: 15),
-          const Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                "Live Events",
-                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
-              ),
-              Text(
-                "Join live sessions with creators",
-                style: TextStyle(color: Colors.grey, fontSize: 14),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }

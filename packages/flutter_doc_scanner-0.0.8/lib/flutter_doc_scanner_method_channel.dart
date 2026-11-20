@@ -23,6 +23,13 @@ class MethodChannelFlutterDocScanner extends FlutterDocScannerPlatform {
   }
 
   @override
+  Future<dynamic> getScannedDocumentAsImages() async {
+    final data = await methodChannel
+        .invokeMethod<dynamic>('getScannedDocumentAsImages');
+    return data;
+  }
+
+  @override
   Future<dynamic> getScanDocumentsUri() async {
     final data =
         await methodChannel.invokeMethod<dynamic>('getScanDocumentsUri');

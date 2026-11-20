@@ -7,6 +7,7 @@ import 'package:smacredit/client/controller/client_user_controller.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 // --- DUMMY MODELS ---
 class LibraryVideo {
@@ -147,14 +148,19 @@ class _MyLibraryWidgetState extends StateMVC<MyLibraryWidget> {
         elevation: 0,
         automaticallyImplyLeading: false,
         centerTitle: true,
-
-        title: Text("Tese Africa"),
+        leading: Navigator.canPop(context)
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                onPressed: () => Navigator.pop(context),
+              )
+            : null,
+        title: Text(AppBrand.appName),
 
         // title: Image.asset(
         //   isDark ? "assets/images/logo-light.pn1g" : "assets/images/logo.pn1g",
         //   fit: BoxFit.contain,
         //   height: 50,
-        //   errorBuilder: (c, e, s) => const Text("Tese Africa"),
+        //   errorBuilder: (c, e, s) => const Text(AppBrand.appName),
         // ),
       ),
       body: SingleChildScrollView(

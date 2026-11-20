@@ -6,6 +6,7 @@ import 'package:smacredit/client/models/media_response.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:collection/collection.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TeseAudioHandler extends BaseAudioHandler with SeekHandler {
   // 1. The Two-Player Engine
@@ -271,9 +272,9 @@ class TeseAudioHandler extends BaseAudioHandler with SeekHandler {
   MediaItem _createMediaItem(Video video, {required bool isAd}) {
     return MediaItem(
       id: video.output ?? video.id.toString(),
-      album: "Tese Africa",
+      album: "${AppBrand.appName}",
       title: video.title ?? "Unknown",
-      artist: "Tese Artist",
+      artist: "${AppBrand.appName} Artist",
       artUri: Uri.parse(video.thumbnailUrl ?? ""),
       extras: {'is_ad': isAd, 'video_id': video.id.toString()},
     );

@@ -10,6 +10,10 @@ class FlutterDocScanner {
     return FlutterDocScannerPlatform.instance.getScanDocuments();
   }
 
+  Future<dynamic> getScannedDocumentAsImages() {
+    return FlutterDocScannerPlatform.instance.getScannedDocumentAsImages();
+  }
+
   Future<dynamic> getScanDocumentsUri() {
     if (defaultTargetPlatform == TargetPlatform.android) {
       return FlutterDocScannerPlatform.instance.getScanDocumentsUri();

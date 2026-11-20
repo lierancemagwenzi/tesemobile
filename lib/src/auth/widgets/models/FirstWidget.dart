@@ -1,11 +1,12 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:smacredit/src/auth/widgets/models/terms_widget.dart';
 import 'package:smacredit/src/auth/widgets/models/terms_widget2.dart';
 import 'package:smacredit/src/widgets/CustomButtons.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
-import '../../../models/constants.dart';
+/// Current app build number — bump this on every release.
+/// The splash screen compares it against `latest_build` in Firebase Remote Config.
+const int kCurrentBuild = 31;
 
 class FirstWidget extends StatefulWidget {
   const FirstWidget({Key? key}) : super(key: key);
@@ -16,107 +17,43 @@ class FirstWidget extends StatefulWidget {
 
 class _FirstWidgetState extends State<FirstWidget> {
   bool? installed;
+
   @override
   void initState() {
-    // TODO: implement initState
     super.initState();
-
-    getInatalled();
+    _getInstalled();
   }
 
-  getInatalled() async {
-    SharedPreferences pres = await SharedPreferences.getInstance();
-
-    bool? result = pres.getBool('installed');
-
-    if (result == true) {
-      setState(() {
-        installed = true;
-      });
-    } else {
-      setState(() {
-        installed = false;
-      });
-    }
+  Future<void> _getInstalled() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() => installed = prefs.getBool('installed') == true);
   }
 
   void _navigateToTerms() {
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => TeseTermsScreen(
+        builder: (_) => TeseTermsScreen(
           shouldAccept: false,
-          onAcceptanceChanged: (bool value) {
-            // This code runs when the user clicks "Accept and Continue"
-            setState(() {
-              // _isTermsAccepted = value;
-            });
-
-            // OPTIONAL: Call your backend API here to update Sequelize
-
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text("Terms accepted successfully!")),
-            );
-          },
+          onAcceptanceChanged: (_) {},
         ),
       ),
     );
   }
 
-  Widget _buildLegalFooter() {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 16.0),
-      child: RichText(
-        textAlign: TextAlign.center,
-        text: TextSpan(
-          style: const TextStyle(color: Colors.black54, fontSize: 13),
-          children: [
-            const TextSpan(text: "By continuing, you agree to our "),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: GestureDetector(
-                onTap: () => _navigateToTerms(),
-                child: const Text(
-                  "Terms",
-                  style: TextStyle(
-                    color: Color(0xFF00D285),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            const TextSpan(text: " and "),
-            WidgetSpan(
-              alignment: PlaceholderAlignment.middle,
-              child: GestureDetector(
-                onTap: () => _navigateToPrivacy(),
-                child: const Text(
-                  "Privacy Policy",
-                  style: TextStyle(
-                    color: Color(0xFF00D285),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+  void _navigateToPrivacy() {
+    Navigator.pushNamed(context, '/Policy');
   }
 
   @override
   Widget build(BuildContext context) {
-    return WillPopScope(
-      onWillPop: () async {
-        return false;
-      },
-
+    return PopScope(
+      canPop: false,
       child: installed == null
-          ? Container(color: Colors.white)
+          ? const SizedBox.shrink()
           : Scaffold(
               backgroundColor: Colors.white,
-              bottomNavigationBar: buttons(),
+              bottomNavigationBar: _buttons(),
               body: Container(
                 color: Colors.white,
                 child: Padding(
@@ -127,10 +64,10 @@ class _FirstWidgetState extends State<FirstWidget> {
                       Container(
                         height: 200,
                         width: MediaQuery.of(context).size.width,
-                        decoration: const BoxDecoration(
+                        decoration: BoxDecoration(
                           color: Colors.white,
                           image: DecorationImage(
-                            image: AssetImage("assets/images/logo.png"),
+                            image: AssetImage(AppBrand.logoAsset),
                             fit: BoxFit.contain,
                           ),
                         ),
@@ -144,54 +81,82 @@ class _FirstWidgetState extends State<FirstWidget> {
     );
   }
 
-  buttons() {
-    return installed == true
-        ? Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _buildLegalFooter(),
-                  CustomButtons.filledButton(
-                    text: 'Sign In',
-                    callback: () {
-                      Navigator.pushNamed(context, '/ClientLogin');
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  CustomButtons.outlineButton(
-                    text: 'Register',
-                    callback: () {
-                      Navigator.pushNamed(context, '/CheckEmail');
-                    },
-                  ),
-                  const SizedBox(height: 24),
-                ],
+  Widget _buttons() {
+    if (installed == true) {
+      return Padding(
+        padding: const EdgeInsets.all(8.0),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildLegalFooter(),
+              CustomButtons.filledButton(
+                text: 'Sign In',
+                callback: () => Navigator.pushNamed(context, '/ClientLogin'),
               ),
-            ),
-          )
-        : Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: SafeArea(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  CustomButtons.filledButton(
-                    text: 'Get Started',
-                    callback: () {
-                      Navigator.pushNamed(context, '/OnBoarding');
-                    },
-                  ),
-
-                  const SizedBox(height: 24),
-                ],
+              const SizedBox(height: 16),
+              CustomButtons.outlineButton(
+                text: 'Register',
+                callback: () => Navigator.pushNamed(context, '/CheckEmail'),
               ),
+              const SizedBox(height: 24),
+            ],
+          ),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.all(8.0),
+      child: SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CustomButtons.filledButton(
+              text: 'Get Started',
+              callback: () => Navigator.pushNamed(context, '/OnBoarding'),
             ),
-          );
+            const SizedBox(height: 24),
+          ],
+        ),
+      ),
+    );
   }
 
-  void _navigateToPrivacy() {
-    Navigator.pushNamed(context, '/Policy');
+  Widget _buildLegalFooter() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 16.0),
+      child: RichText(
+        textAlign: TextAlign.center,
+        text: TextSpan(
+          style: const TextStyle(color: Colors.black54, fontSize: 13),
+          children: [
+            const TextSpan(text: 'By continuing, you agree to our '),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: GestureDetector(
+                onTap: _navigateToTerms,
+                child: const Text(
+                  'Terms',
+                  style: TextStyle(
+                      color: Color(0xFF00D285), fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+            const TextSpan(text: ' and '),
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: GestureDetector(
+                onTap: _navigateToPrivacy,
+                child: const Text(
+                  'Privacy Policy',
+                  style: TextStyle(
+                      color: Color(0xFF00D285), fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

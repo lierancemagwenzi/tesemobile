@@ -122,6 +122,7 @@
 //   }
 // }
 import 'package:flutter/material.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class AccountDeletionSheet extends StatefulWidget {
   final Function(String reason) onProceed;
@@ -134,7 +135,7 @@ class AccountDeletionSheet extends StatefulWidget {
 
 class _AccountDeletionSheetState extends State<AccountDeletionSheet> {
   // Using your established brand green for the radio buttons
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   String? _selectedReason;
 
   final List<String> _deletionReasons = [

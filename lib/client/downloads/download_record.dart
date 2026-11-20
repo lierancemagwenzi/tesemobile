@@ -30,4 +30,5 @@ class DownloadRecord {
   }
 
   bool get isMusic => type == 'music';
+  bool get isShort => type == 'short';
 }

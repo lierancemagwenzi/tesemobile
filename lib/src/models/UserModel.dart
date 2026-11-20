@@ -11,7 +11,14 @@ class UserModel {
 
   UserModel.fromJson(dynamic json) {
     _token = json['token'];
-    _user = json['user'] != null ? User.fromJson(json['user']) : null;
+    // Some endpoints (e.g. /auth/login-v2) return the user fields flat at the
+    // top level instead of nested under a "user" key — fall back to parsing
+    // the whole object as the user in that case.
+    _user = json['user'] != null
+        ? User.fromJson(json['user'])
+        : (json['id'] != null || json['email'] != null
+              ? User.fromJson(json)
+              : null);
     _errorResponse = json['errorResponse'] != null
         ? ErrorResponse.fromJson(json['errorResponse'])
         : null;
@@ -103,9 +110,13 @@ class User {
   final String? deviceToken;
   final String? communicationId;
   final bool? receiveNotifications; // Boolean is now nullable
-
+final bool? inManagement;
   // Verification/Identification Details
   final DateTime? emailVerifiedAt;
+  // Permanent record of which identifier was verified at registration (or later,
+  // via profile settings) — unlike emailVerifiedAt, this is never reset.
+  final DateTime? emailOriginallyVerifiedAt;
+  final DateTime? phoneOriginallyVerifiedAt;
   final int? nationalIdentificationTypeId;
   final String? nationalIdentificationType;
   final String? nationalIdentification;
@@ -139,6 +150,8 @@ class User {
     this.password,
     this.otp,
     this.emailVerifiedAt,
+    this.emailOriginallyVerifiedAt,
+    this.phoneOriginallyVerifiedAt,
     this.deviceToken,
     this.communicationId,
     this.nationality,
@@ -161,7 +174,7 @@ class User {
     this.fireBaseToken,
     this.banner,
     this.slug,
-    this.totalViews,
+    this.totalViews,this.inManagement
   });
 
   // --- Factory Constructor for JSON Deserialization (FROM JSON) ---
@@ -206,9 +219,11 @@ class User {
       description: json['description'] as String?,
       // Nullable Boolean
       receiveNotifications: json['receive_notifications'] as bool?,
-
+      inManagement: json['in_management'] as bool?,
       // Nullable DateTimes (using the helper)
       emailVerifiedAt: parseDate(json['email_verified_at']),
+      emailOriginallyVerifiedAt: parseDate(json['email_originally_verified_at']),
+      phoneOriginallyVerifiedAt: parseDate(json['phone_originally_verified_at']),
       createdAt: parseDate(json['createdAt']),
       updatedAt: parseDate(json['updatedAt']),
       fireBaseToken: json['fireBaseToken'],
@@ -216,10 +231,10 @@ class User {
       // Nullable Integers (using the helper)
       otp: parseInt(json['otp']),
 
-      followerCount: parseInt(json['followerCount']),
-      channelCount: parseInt(json['channelCount']),
-      videoCount: parseInt(json['videoCount']),
-      isFollowing: parseInt(json['isFollowing']),
+      followerCount: parseInt(json['followerCount'] ?? json['follower_count'] ?? json['follow_count']),
+      channelCount: parseInt(json['channelCount'] ?? json['channel_count']),
+      videoCount: parseInt(json['videoCount'] ?? json['video_count']),
+      isFollowing: parseInt(json['isFollowing'] ?? json['is_following']),
 
       nationalIdentificationTypeId: parseInt(
         json['national_identification_type_id'],
@@ -237,6 +252,83 @@ class User {
   bool get isClient => userType == 'client';
 
   // Optional: Method for JSON serialization (TO JSON)
+  User copyWith({
+    String? name,
+    String? lastname,
+    String? phone,
+    String? email,
+    String? userType,
+    String? status,
+    String? deviceToken,
+    String? communicationId,
+    String? nationality,
+    String? nationalIdentificationType,
+    String? nationalIdentification,
+    String? title,
+    String? selfie,
+    String? banner,
+    String? gender,
+    String? nationalIdFront,
+    String? nationalIdBack,
+    String? description,
+    String? fireBaseToken,
+    String? slug,
+    String? password,
+    bool? receiveNotifications,
+    bool? inManagement,
+    DateTime? emailVerifiedAt,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    int? otp,
+    int? followerCount,
+    int? channelCount,
+    int? videoCount,
+    int? isFollowing,
+    int? nationalIdentificationTypeId,
+    int? id,
+    int? totalViews,
+  }) {
+    return User(
+      name: name ?? this.name,
+      lastname: lastname ?? this.lastname,
+      phone: phone ?? this.phone,
+      email: email ?? this.email,
+      userType: userType ?? this.userType,
+      status: status ?? this.status,
+      deviceToken: deviceToken ?? this.deviceToken,
+      communicationId: communicationId ?? this.communicationId,
+      nationality: nationality ?? this.nationality,
+      nationalIdentificationType:
+          nationalIdentificationType ?? this.nationalIdentificationType,
+      nationalIdentification:
+          nationalIdentification ?? this.nationalIdentification,
+      title: title ?? this.title,
+      selfie: selfie ?? this.selfie,
+      banner: banner ?? this.banner,
+      gender: gender ?? this.gender,
+      nationalIdFront: nationalIdFront ?? this.nationalIdFront,
+      nationalIdBack: nationalIdBack ?? this.nationalIdBack,
+      description: description ?? this.description,
+      fireBaseToken: fireBaseToken ?? this.fireBaseToken,
+      slug: slug ?? this.slug,
+      password: password ?? this.password,
+      receiveNotifications: receiveNotifications ?? this.receiveNotifications,
+      inManagement: inManagement ?? this.inManagement,
+      emailVerifiedAt: emailVerifiedAt ?? this.emailVerifiedAt,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      otp: otp ?? this.otp,
+      followerCount: followerCount ?? this.followerCount,
+      channelCount: channelCount ?? this.channelCount,
+      videoCount: videoCount ?? this.videoCount,
+      isFollowing: isFollowing ?? this.isFollowing,
+      nationalIdentificationTypeId:
+          nationalIdentificationTypeId ?? this.nationalIdentificationTypeId,
+      id: id ?? this.id,
+      totalViews: totalViews ?? this.totalViews,
+    );
+  }
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,

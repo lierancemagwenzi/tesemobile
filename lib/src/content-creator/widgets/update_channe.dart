@@ -117,7 +117,7 @@
 //               child: const Text(
 //                 "Done",
 //                 style: TextStyle(
-//                   color: Color(0xFF679E4F),
+//                   color: AppBrand.primary,
 //                   fontWeight: FontWeight.bold,
 //                   fontSize: 16,
 //                 ),
@@ -393,7 +393,7 @@
 //         ),
 //         subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
 //         value: value,
-//         activeColor: const Color(0xFF679E4F),
+//         activeColor: AppBrand.primary,
 //         onChanged: onChanged,
 //       ),
 //     );
@@ -405,7 +405,7 @@
 //       height: 55,
 //       decoration: BoxDecoration(
 //         gradient: const LinearGradient(
-//           colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+//           colors: [AppBrand.primary, Color(0xFFBCCB4F)],
 //         ),
 //         borderRadius: BorderRadius.circular(12),
 //       ),
@@ -476,7 +476,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:image_cropper/image_cropper.dart';
 import 'dart:io';
 
 import 'package:mvc_pattern/mvc_pattern.dart';
@@ -485,6 +484,8 @@ import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/content-creator/widgets/success_dialog.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/widgets/tese_crop_page.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdateChannelPage extends StatefulWidget {
   final Channel? channel;
@@ -544,29 +545,24 @@ class _UpdateChannelPageState extends StateMVC<UpdateChannelPage> {
 
     const Color brandGreen = Color(0xFF00D285);
 
-    if (result != null) {
-      File file = File(result.files.single.path!);
-      CroppedFile? croppedFile = await ImageCropper().cropImage(
-        sourcePath: file.path,
-        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop Image',
-            toolbarColor: brandGreen,
-            toolbarWidgetColor: Colors.white,
-            activeControlsWidgetColor: brandGreen,
+    if (result != null && mounted) {
+      final File? cropped = await Navigator.push<File>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TeseCropPage(
+            imageFile: File(result.files.single.path!),
+            aspectRatio: 1 / 1,
           ),
-          IOSUiSettings(title: 'Crop Image'),
-        ],
+        ),
       );
-
-      if (croppedFile != null) {
+      if (!mounted) return;
+      if (cropped != null) {
         setState(() {
           if (isLogo) {
-            _logoImage = File(croppedFile.path);
+            _logoImage = cropped;
             _con.updateChannelLogo(_logoImage!, widget.channel?.id ?? 0);
           } else {
-            _coverImage = File(croppedFile.path);
+            _coverImage = cropped;
             _con.updateChannelCover(_coverImage!, widget.channel?.id ?? 0);
           }
         });
@@ -603,10 +599,10 @@ class _UpdateChannelPageState extends StateMVC<UpdateChannelPage> {
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context),
-              child: const Text(
+              child: Text(
                 "Done",
                 style: TextStyle(
-                  color: Color(0xFF679E4F),
+                  color: AppBrand.primary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -809,7 +805,7 @@ class _UpdateChannelPageState extends StateMVC<UpdateChannelPage> {
       style: TextStyle(color: isDark ? Colors.white : Colors.black),
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+        prefixIcon: Icon(icon, size: 20, color: AppBrand.primary),
         filled: true,
         fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
         border: OutlineInputBorder(
@@ -886,7 +882,7 @@ class _UpdateChannelPageState extends StateMVC<UpdateChannelPage> {
         ),
         subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
         value: value,
-        activeColor: const Color(0xFF679E4F),
+        activeColor: AppBrand.primary,
         onChanged: onChanged,
       ),
     );
@@ -897,8 +893,8 @@ class _UpdateChannelPageState extends StateMVC<UpdateChannelPage> {
       width: double.infinity,
       height: 55,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+        gradient: LinearGradient(
+          colors: [AppBrand.primary, Color(0xFFBCCB4F)],
         ),
         borderRadius: BorderRadius.circular(12),
       ),

@@ -613,6 +613,10 @@ import 'package:smacredit/src/helpers/Validator.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/widgets/CustomButtons.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/widgets/VerifyChannelToggle.dart';
+
+import 'registration_otp_dialog.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ClientRegistrationWidget extends StatefulWidget {
   final CountryModel country;
@@ -627,16 +631,18 @@ class ClientRegistrationWidget extends StatefulWidget {
 class _ClientRegistrationWidgetState
     extends StateMVC<ClientRegistrationWidget> {
   // Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   final _formKey = GlobalKey<FormState>();
 
   String password = '';
   String email = '';
+  String phone = '';
   String name = "";
   String lastname = "";
   bool hidePassword = true;
+  bool _verifyViaPhone = true;
   late LoginController _con;
 
   _ClientRegistrationWidgetState() : super(LoginController()) {
@@ -646,8 +652,12 @@ class _ClientRegistrationWidgetState
   @override
   void initState() {
     super.initState();
-    // Pre-filling from the verified email repository
+    // Pre-filling from the CheckEmail step
     email = current_registration_email.value;
+    phone = current_registration_phone.value;
+    // Set (and fetched) in CheckEmailWidget earlier in this flow — if phone signup
+    // is off, force email-only verification instead of offering the choice.
+    _verifyViaPhone = phoneSignupEnabled.value;
   }
 
   @override
@@ -659,19 +669,23 @@ class _ClientRegistrationWidgetState
       child: Scaffold(
         key: _con.scaffoldKey,
         resizeToAvoidBottomInset: true, // Allow scrolling for inputs
-        body: Container(
-          width: double.infinity,
-          height: double.infinity,
-          color: Colors.black,
-          child: Stack(
-            children: [
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(24.0),
-                  child: _buildGlassCard(context, isDark),
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: Container(
+            width: double.infinity,
+            height: double.infinity,
+            color: Colors.black,
+            child: Stack(
+              children: [
+                Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(24.0),
+                    child: _buildGlassCard(context, isDark),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -732,21 +746,49 @@ class _ClientRegistrationWidgetState
                   hint: "Last Name",
                   onSaved: (v) => lastname = v!,
                 ),
+                if (phoneSignupEnabled.value) ...[
+                  const SizedBox(height: 18),
+                  _buildInputField(
+                    icon: Icons.phone_android_outlined,
+                    hint: "Phone Number",
+                    initialValue: phone,
+                    readOnly: true,
+                  ),
+                ],
                 const SizedBox(height: 18),
                 _buildPasswordField(),
+                if (phoneSignupEnabled.value) ...[
+                  const SizedBox(height: 18),
+                  VerifyChannelToggle(
+                    verifyViaPhone: _verifyViaPhone,
+                    accentColor: brandGreen,
+                    onChanged: (v) => setState(() => _verifyViaPhone = v),
+                  ),
+                ],
 
                 const SizedBox(height: 30),
 
                 CustomButtons.filledButton(
                   text: 'Create Account',
-                  callback: () {
+                  callback: () async {
                     if (_formKey.currentState!.validate()) {
                       _formKey.currentState!.save();
+                      final identifierToVerify = _verifyViaPhone
+                          ? phone
+                          : email;
+                      final verified = await showRegistrationOtpDialog(
+                        context,
+                        identifierToVerify,
+                        fallbackEmail: _verifyViaPhone ? email : null,
+                      );
+                      if (!verified) return;
                       Map map = {
                         "name": name,
                         "lastname": lastname,
                         "email": email,
+                        "phone": phone,
                         "country_id": widget.country.id,
+                        "nationality": widget.country.name,
                         "password": password,
                         "accept_terms": true,
                       };
@@ -771,7 +813,7 @@ class _ClientRegistrationWidgetState
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (c, e, s) =>
               Icon(Icons.person_add_rounded, color: brandGreen, size: 60),
@@ -787,7 +829,7 @@ class _ClientRegistrationWidgetState
           ),
         ),
         Text(
-          "Step into the Tese Africa ecosystem",
+          "Step into the ${AppBrand.appName} ecosystem",
           style: TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 13),
         ),
       ],
@@ -800,6 +842,7 @@ class _ClientRegistrationWidgetState
     String? initialValue,
     bool readOnly = false,
     Function(String?)? onSaved,
+    String? Function(String?)? validator,
   }) {
     return TextFormField(
       readOnly: readOnly,
@@ -807,7 +850,7 @@ class _ClientRegistrationWidgetState
       style: TextStyle(color: readOnly ? Colors.white38 : Colors.white),
       cursorColor: brandGreen,
       onSaved: onSaved,
-      validator: (v) => Validator.validateRequired(v),
+      validator: validator ?? (v) => Validator.validateRequired(v),
       decoration: _inputDecoration(icon, hint),
     );
   }

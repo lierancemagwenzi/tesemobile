@@ -135,7 +135,7 @@
 //               child: const Text(
 //                 "Done",
 //                 style: TextStyle(
-//                   color: Color(0xFF679E4F),
+//                   color: AppBrand.primary,
 //                   fontWeight: FontWeight.bold,
 //                   fontSize: 16,
 //                 ),
@@ -438,7 +438,7 @@
 //         ),
 //         subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
 //         value: value,
-//         activeColor: const Color(0xFF679E4F),
+//         activeColor: AppBrand.primary,
 //         onChanged: onChanged,
 //       ),
 //     );
@@ -450,7 +450,7 @@
 //       height: 55,
 //       decoration: BoxDecoration(
 //         gradient: const LinearGradient(
-//           colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+//           colors: [AppBrand.primary, Color(0xFFBCCB4F)],
 //         ),
 //         borderRadius: BorderRadius.circular(12),
 //       ),
@@ -526,7 +526,6 @@
 
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
-import 'package:image_cropper/image_cropper.dart';
 import 'dart:io';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/content-creator/controller/creator_controller.dart';
@@ -535,6 +534,8 @@ import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/content-creator/widgets/success_dialog.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/widgets/tese_crop_page.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class CreateChannelPage extends StatefulWidget {
   const CreateChannelPage({super.key});
@@ -637,10 +638,10 @@ class _CreateChannelPageState extends StateMVC<CreateChannelPage> {
           actions: [
             TextButton(
               onPressed: _submitForm,
-              child: const Text(
+              child: Text(
                 "Done",
                 style: TextStyle(
-                  color: Color(0xFF679E4F),
+                  color: AppBrand.primary,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -840,7 +841,7 @@ class _CreateChannelPageState extends StateMVC<CreateChannelPage> {
       decoration: InputDecoration(
         labelText: label,
         labelStyle: const TextStyle(fontSize: 14, color: Colors.grey),
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+        prefixIcon: Icon(icon, size: 20, color: AppBrand.primary),
         filled: true,
         fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
         border: OutlineInputBorder(
@@ -924,7 +925,7 @@ class _CreateChannelPageState extends StateMVC<CreateChannelPage> {
           style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
         value: value,
-        activeColor: const Color(0xFF679E4F),
+        activeColor: AppBrand.primary,
         onChanged: onChanged,
       ),
     );
@@ -935,13 +936,13 @@ class _CreateChannelPageState extends StateMVC<CreateChannelPage> {
       width: double.infinity,
       height: 55,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+        gradient: LinearGradient(
+          colors: [AppBrand.primary, Color(0xFFBCCB4F)],
         ),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF679E4F).withOpacity(0.3),
+            color: AppBrand.primary.withOpacity(0.3),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -1022,27 +1023,24 @@ class _CreateChannelPageState extends StateMVC<CreateChannelPage> {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.image,
     );
-    if (result != null) {
-      File file = File(result.files.single.path!);
-      CroppedFile? croppedFile = await ImageCropper().cropImage(
-        sourcePath: file.path,
-        aspectRatio: const CropAspectRatio(ratioX: 1, ratioY: 1),
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop Media',
-            toolbarColor: const Color(0xFF679E4F),
-            toolbarWidgetColor: Colors.white,
+    if (result != null && mounted) {
+      final File? cropped = await Navigator.push<File>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TeseCropPage(
+            imageFile: File(result.files.single.path!),
+            aspectRatio: 1 / 1,
           ),
-          IOSUiSettings(title: 'Crop Media'),
-        ],
+        ),
       );
-      if (croppedFile != null) {
+      if (!mounted) return;
+      if (cropped != null) {
         setState(() {
           if (isLogo) {
-            _logoImage = File(croppedFile.path);
+            _logoImage = cropped;
             _con.uploadProfile(_logoImage!);
           } else {
-            _coverImage = File(croppedFile.path);
+            _coverImage = cropped;
             _con.uploadCover(_coverImage!);
           }
         });

@@ -9,6 +9,8 @@ import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
 
 import '../../src/models/UserModel.dart';
+import 'package:smacredit/client/shorts/creator_profile.dart';
+import 'package:smacredit/client/shorts/shorts_screen.dart';
 
 class ArtistChannelStyleScreen extends StatefulWidget {
   final User artist; // Your Artist Model
@@ -102,7 +104,7 @@ class _ArtistChannelStyleScreenState extends StateMVC<ArtistChannelStyleScreen>
                           ),
                           const SizedBox(height: 4),
                           Text(
-                            "@${widget.artist.username} • ${widget.artist.followerCount} followers",
+                            "@${widget.artist.username} • ${widget.artist.followerCount??0} followers",
                             style: TextStyle(
                               color: Colors.grey[600],
                               fontSize: 14,
@@ -118,6 +120,35 @@ class _ArtistChannelStyleScreenState extends StateMVC<ArtistChannelStyleScreen>
                           ),
 
                           // The Primary "Follow/Subscribe" Action
+                          SizedBox(
+                            width: double.infinity,
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => ShortsProfileScreen(
+                                      userId: widget.artist.id ?? 0,
+                                      creatorName: '${widget.artist.name ?? ''} ${widget.artist.lastname ?? ''}'.trim(),
+                                      avatarUrl: widget.artist.selfie,
+                                      coverUrl: widget.artist.banner,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+                              label: const Text('View Moto'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: teseGreen,
+                                side: BorderSide(color: teseGreen),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(25),
+                                ),
+                                padding: const EdgeInsets.symmetric(vertical: 12),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
                           SizedBox(
                             width: double.infinity,
                             child: ElevatedButton(
@@ -373,14 +404,28 @@ class _ArtistChannelStyleScreenState extends StateMVC<ArtistChannelStyleScreen>
       itemBuilder: (context, index) {
         return ListTile(
           onTap: () {
-            Navigator.pushNamed(
-              context,
-              '/PlaylistVideos',
-              arguments: {
-                'playlist': _con.playlists[index],
-                'channel': _con.channel,
-              },
-            );
+            final playlist = _con.playlists[index];
+            if (playlist.shortsOnly == true) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => PlaylistShortsScreen(
+                    videos: playlist.videos ?? [],
+                    initialIndex: 0,
+                    playlistTitle: playlist.title,
+                  ),
+                ),
+              );
+            } else {
+              Navigator.pushNamed(
+                context,
+                '/PlaylistVideos',
+                arguments: {
+                  'playlist': playlist,
+                  'channel': _con.channel,
+                },
+              );
+            }
           },
 
           leading: _buildNetworkImage(
@@ -399,7 +444,9 @@ class _ArtistChannelStyleScreenState extends StateMVC<ArtistChannelStyleScreen>
           trailing: Icon(
             _con.playlists[index].isAudio == true
                 ? Icons.audiotrack
-                : Icons.video_camera_back,
+                : _con.playlists[index].shortsOnly == true
+                    ? Icons.local_fire_department
+                    : Icons.video_camera_back,
             size: 20,
           ),
         );

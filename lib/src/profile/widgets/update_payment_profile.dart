@@ -699,6 +699,7 @@ import 'package:smacredit/src/payments/controller/payment_controller.dart';
 import 'package:smacredit/src/payments/models/bank_account.dart';
 import 'package:smacredit/src/profile/models/account_info.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdatePaymentProfileScreen extends StatefulWidget {
   final AccountInfo accountInfo;
@@ -1082,7 +1083,7 @@ class _UpdatePaymentProfileScreenState
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         gradient: LinearGradient(
-          colors: [const Color(0xFF679E4F), Colors.yellow.shade700],
+          colors: [AppBrand.primary, Colors.yellow.shade700],
         ),
         boxShadow: [
           BoxShadow(

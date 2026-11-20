@@ -7,6 +7,7 @@ import 'package:smacredit/src/auth/controller/LoginController.dart';
 import 'package:smacredit/src/auth/models/country_model.dart';
 import 'package:smacredit/src/auth/models/sign_up_type.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class SignUpMethodScreen extends StatefulWidget {
   final CountryModel? countryModel;
@@ -17,7 +18,7 @@ class SignUpMethodScreen extends StatefulWidget {
 }
 
 class _SignUpMethodScreenState extends StateMVC<SignUpMethodScreen> {
-  static const Color brandGreen = Color(0xFF679E4F);
+  static Color get brandGreen => AppBrand.primary;
   static const Color primaryDark = Color(0xFF1A0B2E);
 
   late LoginController _con;
@@ -77,11 +78,11 @@ class _SignUpMethodScreenState extends StateMVC<SignUpMethodScreen> {
                               ),
                             ),
                             child: Image.asset(
-                              'assets/images/icon.png',
+                              AppBrand.iconAsset,
                               height: 64,
                               width: 64,
                               fit: BoxFit.contain,
-                              errorBuilder: (_, __, ___) => const Icon(
+                              errorBuilder: (_, __, ___) => Icon(
                                 Icons.play_circle_fill,
                                 color: brandGreen,
                                 size: 64,
@@ -119,10 +120,10 @@ class _SignUpMethodScreenState extends StateMVC<SignUpMethodScreen> {
 
                     const Spacer(flex: 3),
 
-                    // Sign up with Email
+                    // Sign up with Email or Phone
                     _PrimaryButton(
                       icon: Icons.alternate_email_rounded,
-                      label: 'Sign up with Email',
+                      label: 'Sign up with Email/Phone',
                       onPressed: () => Navigator.pushNamed(
                         context,
                         '/CheckEmail',
@@ -146,7 +147,6 @@ class _SignUpMethodScreenState extends StateMVC<SignUpMethodScreen> {
                       label: 'Sign up with Google',
                       onPressed: () => _con.handleGoogleSignIn(
                         isSignUp: true,
-                        countryId: widget.countryModel?.id,
                       ),
                     ),
 
@@ -158,7 +158,6 @@ class _SignUpMethodScreenState extends StateMVC<SignUpMethodScreen> {
                         child: SignInWithAppleButton(
                           onPressed: () => _con.handleAppleSignIn(
                             isSignUp: true,
-                            countryId: widget.countryModel?.id,
                           ),
                           text: 'Apple',
                           style: SignInWithAppleButtonStyle.white,
@@ -186,7 +185,7 @@ class _SignUpMethodScreenState extends StateMVC<SignUpMethodScreen> {
                           style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                           ),
-                          child: const Text(
+                          child: Text(
                             'Sign in',
                             style: TextStyle(
                               color: brandGreen,
@@ -228,12 +227,12 @@ class _PrimaryButton extends StatelessWidget {
       height: 56,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(14),
-        gradient: const LinearGradient(
-          colors: [Color(0xFF679E4F), Color(0xFF4E7A3A)],
+        gradient: LinearGradient(
+          colors: [AppBrand.primary, Color(0xFF4E7A3A)],
         ),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF679E4F).withOpacity(0.35),
+            color: AppBrand.primary.withOpacity(0.35),
             blurRadius: 18,
             offset: const Offset(0, 8),
           ),

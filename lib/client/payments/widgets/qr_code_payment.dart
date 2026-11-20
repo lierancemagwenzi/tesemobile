@@ -6,15 +6,18 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter/services.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TesePaymentQR extends StatefulWidget {
   final String paymentData; // Usually the payment link or transaction ID
   final String amount;
+  final String method;
 
   const TesePaymentQR({
     super.key,
     required this.paymentData,
     required this.amount,
+    required this.method,
   });
 
   @override
@@ -23,6 +26,16 @@ class TesePaymentQR extends StatefulWidget {
 
 class _TesePaymentQRState extends State<TesePaymentQR> {
   final GlobalKey _globalKey = GlobalKey();
+
+  bool get _isInnBucks => widget.method.toLowerCase() == 'innbucks';
+
+  Future<void> _copyCode() async {
+    await Clipboard.setData(ClipboardData(text: widget.paymentData));
+    if (!mounted) return;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Code copied to clipboard')));
+  }
 
   Future<void> _shareQrCode() async {
     try {
@@ -44,7 +57,7 @@ class _TesePaymentQRState extends State<TesePaymentQR> {
       // 3. Share the file
       await Share.shareXFiles([
         XFile(file.path),
-      ], text: 'Pay me ${widget.amount} on Tese Africa');
+      ], text: 'Pay me ${widget.amount} on ${AppBrand.appName}');
     } catch (e) {
       debugPrint('Error sharing QR: $e');
     }
@@ -100,6 +113,10 @@ class _TesePaymentQRState extends State<TesePaymentQR> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
+                    if (_isInnBucks) ...[
+                      const SizedBox(height: 16),
+                      _buildInnBucksCode(),
+                    ],
                   ],
                 ),
               ),
@@ -113,6 +130,43 @@ class _TesePaymentQRState extends State<TesePaymentQR> {
             style: ElevatedButton.styleFrom(
               backgroundColor: const Color(0xFF1B5E20), // Tese Green
               foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInnBucksCode() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: Colors.grey.shade300),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Flexible(
+            child: Text(
+              widget.paymentData,
+              style: const TextStyle(
+                color: Colors.black,
+                fontSize: 16,
+                fontWeight: FontWeight.w600,
+                letterSpacing: 1.2,
+              ),
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+          const SizedBox(width: 8),
+          InkWell(
+            onTap: _copyCode,
+            child: const Icon(
+              Icons.copy_rounded,
+              color: Colors.black54,
+              size: 20,
             ),
           ),
         ],

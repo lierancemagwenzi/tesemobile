@@ -101,7 +101,7 @@ class EventModel {
 
   set isNotified(bool isNotified) {}
 
-  get isNotified {
+ bool get  isNotified {
     return false;
   }
 

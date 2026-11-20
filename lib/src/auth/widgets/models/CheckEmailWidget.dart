@@ -10,6 +10,8 @@ import '../../repository/login_repository.dart';
 import '../../../helpers/Message.dart';
 import '../../../helpers/Validator.dart';
 import '../../../repositories/user_repository.dart';
+import '../../../widgets/PhoneInputField.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class CheckEmailWidget extends StatefulWidget {
   final String? message;
@@ -30,6 +32,7 @@ class CheckEmailWidget extends StatefulWidget {
 class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
   final _formKey = GlobalKey<FormState>();
   String email = '';
+  String phone = '';
   late LoginController _con;
 
   _CheckEmailWidgetState() : super(LoginController()) {
@@ -37,7 +40,7 @@ class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
   }
 
   // Brand Colors (Standardized)
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   @override
@@ -48,7 +51,21 @@ class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
         CustomMessageHandler().showSuccessSnakeBar(context, widget.message!);
       });
     }
+    // Fetched once here and read downstream (client_registration.dart /
+    // RegisterDetailsWidget.dart) via the same shared notifier.
+    get_phone_signup_enabled().then((enabled) {
+      phoneSignupEnabled.value = enabled;
+      if (mounted) setState(() {});
+    });
   }
+
+  // Creators always see the phone field regardless of this setting (they can choose to
+  // add one even if general phone sign-up is off) — but for them it's OPTIONAL, unlike
+  // the legacy client path where showing the field also means requiring it.
+  bool get _showPhoneField =>
+      phoneSignupEnabled.value || widget.signUpType == SignUpType.creator;
+
+  bool get _isCreator => widget.signUpType == SignUpType.creator;
 
   @override
   Widget build(BuildContext context) {
@@ -61,19 +78,23 @@ class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
         child: Scaffold(
           key: _con.scaffoldKey,
           resizeToAvoidBottomInset: true, // Better for email input
-          body: Container(
-            width: double.infinity,
-            height: double.infinity,
-            color: Colors.black,
-            child: Stack(
-              children: [
-                Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24.0),
-                    child: _buildGlassCard(isDark),
+          body: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => FocusScope.of(context).unfocus(),
+            child: Container(
+              width: double.infinity,
+              height: double.infinity,
+              color: Colors.black,
+              child: Stack(
+                children: [
+                  Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24.0),
+                      child: _buildGlassCard(isDark),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -116,6 +137,15 @@ class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
                 _buildHeader(),
                 const SizedBox(height: 35),
                 _buildEmailField(),
+                if (_showPhoneField) ...[
+                  const SizedBox(height: 18),
+                  PhoneInputField(
+                    initialCountryCode: widget.countryModel?.shortCode,
+                    accentColor: brandGreen,
+                    required: !_isCreator,
+                    onSaved: (v) => phone = v,
+                  ),
+                ],
                 const SizedBox(height: 30),
                 _buildProceedButton(),
                 const SizedBox(height: 20),
@@ -132,7 +162,7 @@ class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (c, e, s) =>
               Icon(Icons.person_add_outlined, color: brandGreen, size: 60),
@@ -147,9 +177,13 @@ class _CheckEmailWidgetState extends StateMVC<CheckEmailWidget> {
             letterSpacing: 1.5,
           ),
         ),
-        const Text(
-          "Enter your email to get started",
-          style: TextStyle(color: Colors.white70, fontSize: 13),
+        Text(
+          _showPhoneField
+              ? (_isCreator
+                  ? "Enter your email to get started. Phone number is optional."
+                  : "Enter your email and phone number to get started")
+              : "Enter your email to get started",
+          style: const TextStyle(color: Colors.white70, fontSize: 13),
         ),
       ],
     );
@@ -189,19 +223,39 @@ Future<void> _onProceed() async {
     _formKey.currentState!.save();
 
     setState(() => _con.loading = true);
-    final valid = await check_email({"email": email});
+    final emailCheck = await check_identifier(email);
     if (!mounted) return;
-    setState(() => _con.loading = false);
 
-    if (valid != true) {
+    if (emailCheck.valid != true) {
+      setState(() => _con.loading = false);
       CustomMessageHandler().showErrorSnakeBar(
         context,
-        "Email is not available for use",
+        emailCheck.message ?? "Email is not available for use",
       );
       return;
     }
 
+    // Creators' phone is optional and collected on this same screen — check it's
+    // available now too, rather than letting them fill out the entire rest of
+    // registration (images, details, both OTPs) only to be rejected with "Phone
+    // already taken" at the very last step.
+    if (phone.isNotEmpty) {
+      final phoneCheck = await check_identifier(phone);
+      if (!mounted) return;
+      if (phoneCheck.valid != true) {
+        setState(() => _con.loading = false);
+        CustomMessageHandler().showErrorSnakeBar(
+          context,
+          phoneCheck.message ?? "Phone number is already taken",
+        );
+        return;
+      }
+    }
+
+    setState(() => _con.loading = false);
+
     current_registration_email.value = email;
+    current_registration_phone.value = phone;
 
     final country = widget.countryModel;
     if (country != null) {

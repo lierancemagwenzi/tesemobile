@@ -10,7 +10,7 @@ class MediaResponse {
   final String accessReason;
   List<AdModel> ads;
   String? playbackToken;
-
+int? viewer_id;
   MediaResponse({
     required this.video,
     required this.channel,
@@ -20,7 +20,7 @@ class MediaResponse {
     required this.accessReason,
     required this.playlist,
     required this.ads,
-    this.playbackToken,
+    this.playbackToken,this.viewer_id
   });
 
   factory MediaResponse.fromJson(Map<String, dynamic> json) {
@@ -29,6 +29,7 @@ class MediaResponse {
       channel: Channel.fromJson(json['channel'] ?? {}),
       hasAccess: json['has_access'] ?? false,
       playbackToken: json['playback_token'],
+      viewer_id: json['viewer_id'],
       shouldPurchase: json['should_purchase'] ?? false,
       type: json['type'] ?? '',
       playlist: Playlist.fromJson(json['playlist'] ?? {}),

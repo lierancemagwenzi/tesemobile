@@ -53,7 +53,7 @@
 //                       height: 60,
 //                       decoration: BoxDecoration(
 //                         gradient: const LinearGradient(
-//                           colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+//                           colors: [AppBrand.primary, Color(0xFFBCCB4F)],
 //                         ),
 //                         borderRadius: BorderRadius.circular(12),
 //                       ),
@@ -325,6 +325,7 @@ import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/content-creator/controller/creator_controller.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ChannelListScreen extends StatefulWidget {
   final VoidCallback onPop;
@@ -426,13 +427,13 @@ class _ChannelListScreenState extends StateMVC<ChannelListScreen> {
       width: double.infinity,
       height: 55,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+        gradient: LinearGradient(
+          colors: [AppBrand.primary, Color(0xFFBCCB4F)],
         ),
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF679E4F).withOpacity(0.3),
+            color: AppBrand.primary.withOpacity(0.3),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),

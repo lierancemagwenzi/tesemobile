@@ -514,6 +514,7 @@ import 'package:smacredit/src/payments/controller/payment_controller.dart';
 import 'package:smacredit/src/payments/models/bank_account.dart';
 import 'package:smacredit/src/payments/models/currencyModel.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdateBankWidget extends StatefulWidget {
   final BankAccount accountInfo;
@@ -832,7 +833,7 @@ class _UpdateBankWidgetState extends StateMVC<UpdateBankWidget> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         gradient: LinearGradient(
-          colors: [const Color(0xFF679E4F), Colors.yellow.shade700],
+          colors: [AppBrand.primary, Colors.yellow.shade700],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),

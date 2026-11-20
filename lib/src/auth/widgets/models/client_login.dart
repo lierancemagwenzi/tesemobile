@@ -541,6 +541,8 @@ import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/helpers/Validator.dart';
 import 'package:smacredit/src/widgets/CustomButtons.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/widgets/PhoneInputField.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TeseLoginScreen extends StatefulWidget {
   final String? message;
@@ -552,7 +554,7 @@ class TeseLoginScreen extends StatefulWidget {
 
 class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
   // Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   final LocalAuthentication auth = LocalAuthentication();
@@ -562,7 +564,8 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
 
   final _formKey = GlobalKey<FormState>();
   String password = '';
-  String email = '';
+  String identifier = '';
+  bool _isPhoneMode = false;
   bool hidePassword = true;
   late LoginController _con;
 
@@ -628,21 +631,25 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
       child: Scaffold(
         resizeToAvoidBottomInset: false,
         key: _con.scaffoldKey,
-        body: Form(
-          key: _formKey,
-          child: Container(
-            width: double.infinity,
-            height: double.infinity,
-            color: Colors.black,
-            child: Stack(
-              children: [
-                Center(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(24.0),
-                    child: _buildGlassCard(context, isDark),
+        body: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => FocusScope.of(context).unfocus(),
+          child: Form(
+            key: _formKey,
+            child: Container(
+              width: double.infinity,
+              height: double.infinity,
+              color: Colors.black,
+              child: Stack(
+                children: [
+                  Center(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.all(24.0),
+                      child: _buildGlassCard(context, isDark),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -682,12 +689,9 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
             children: [
               _buildBranding(),
               const SizedBox(height: 35),
-              _buildInputField(
-                icon: Icons.alternate_email_rounded,
-                hint: "Email Address",
-                onSaved: (val) => email = val!,
-                validator: (val) => Validator.validateRequired(val),
-              ),
+              _buildIdentifierToggle(),
+              const SizedBox(height: 18),
+              _buildIdentifierField(),
               const SizedBox(height: 18),
               _buildPasswordField(),
               _buildForgotPassword(),
@@ -710,7 +714,7 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (context, e, s) =>
               Icon(Icons.bolt, color: brandGreen, size: 60),
@@ -733,13 +737,76 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
     );
   }
 
+  Widget _buildIdentifierToggle() {
+    Widget segment(String label, bool selected, VoidCallback onTap) {
+      return Expanded(
+        child: GestureDetector(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            decoration: BoxDecoration(
+              color: selected ? brandGreen : Colors.transparent,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            alignment: Alignment.center,
+            child: Text(
+              label,
+              style: TextStyle(
+                color: selected ? Colors.white : Colors.white54,
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: Colors.white.withOpacity(0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withOpacity(0.1)),
+      ),
+      child: Row(
+        children: [
+          segment("Email", !_isPhoneMode, () => setState(() => _isPhoneMode = false)),
+          segment("Phone", _isPhoneMode, () => setState(() => _isPhoneMode = true)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildIdentifierField() {
+    if (_isPhoneMode) {
+      return PhoneInputField(
+        key: const ValueKey('phone'),
+        accentColor: brandGreen,
+        onSaved: (val) => identifier = val,
+      );
+    }
+    return _buildInputField(
+      key: const ValueKey('email'),
+      icon: Icons.alternate_email_rounded,
+      hint: "Email Address",
+      keyboardType: TextInputType.emailAddress,
+      onSaved: (val) => identifier = val!,
+      validator: (val) => Validator.validateRequired(val),
+    );
+  }
+
   Widget _buildInputField({
+    Key? key,
     required IconData icon,
     required String hint,
     required Function(String?) onSaved,
     required String? Function(String?) validator,
+    TextInputType? keyboardType,
   }) {
     return TextFormField(
+      key: key,
+      keyboardType: keyboardType,
       style: const TextStyle(color: Colors.white),
       cursorColor: brandGreen,
       onSaved: onSaved,
@@ -812,7 +879,7 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
       callback: () {
         if (_formKey.currentState!.validate()) {
           _formKey.currentState!.save();
-          _con.loginUser({"email": email, "password": password});
+          _con.loginUser({"identifier": identifier, "password": password});
         }
       },
     );
@@ -906,7 +973,7 @@ class _TeseLoginScreenState extends StateMVC<TeseLoginScreen> {
           style: TextStyle(color: Colors.white.withOpacity(0.5)),
         ),
         TextButton(
-          onPressed: () => Navigator.pushNamed(context, '/SelectCountry'),
+          onPressed: () => Navigator.pushNamed(context, '/AccountType'),
           child: const Text(
             "Sign Up",
             style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),

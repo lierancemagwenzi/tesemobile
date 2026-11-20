@@ -3,6 +3,7 @@ import 'package:better_player_plus/better_player_plus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class OfflinePlayerScreen extends StatefulWidget {
   final String videoName;
@@ -25,6 +26,7 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
     _setupPlayer();
   }
 
@@ -138,6 +140,7 @@ class _OfflinePlayerScreenState extends State<OfflinePlayerScreen> {
 
   @override
   void dispose() {
+    WakelockPlus.disable();
     _betterPlayerController?.dispose();
     super.dispose();
   }

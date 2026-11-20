@@ -684,9 +684,9 @@ Future<Video?> update_video_visibility(Map map) async {
   }
 }
 
-Future<Video?> delete_video(Map map) async {
+Future<Video?> set_free_preview(Map map) async {
   final String url =
-      '${GlobalConfiguration().getValue('api_base_url')}/creator/delete-video';
+      '${GlobalConfiguration().getValue('api_base_url')}/creator/set-free-preview';
 
   try {
     final response = await client
@@ -701,16 +701,11 @@ Future<Video?> delete_video(Map map) async {
         )
         .timeout(Duration(seconds: 200));
 
-    print(response.statusCode);
     if (response.statusCode == 200) {
       try {
-        Video userModel = Video.fromJson(json.decode(response.body));
-
-        return userModel;
-      } catch (e, x) {
+        return Video.fromJson(json.decode(response.body));
+      } catch (e) {
         print(e);
-        print(x);
-
         return null;
       }
     } else {
@@ -719,12 +714,141 @@ Future<Video?> delete_video(Map map) async {
   } on TimeoutException catch (e) {
     print(e.message);
     return null;
-  } on SocketException catch (e) {
+  } on SocketException {
     return null;
   } on Error catch (e, a) {
-    print("error");
     print(a);
     return null;
+  }
+}
+
+Future<Video?> set_mobile_only(Map map) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/creator/set-mobile-only';
+
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode(map),
+        )
+        .timeout(Duration(seconds: 200));
+
+    if (response.statusCode == 200) {
+      try {
+        return Video.fromJson(json.decode(response.body));
+      } catch (e) {
+        print(e);
+        return null;
+      }
+    } else {
+      return null;
+    }
+  } on TimeoutException catch (e) {
+    print(e.message);
+    return null;
+  } on SocketException {
+    return null;
+  } on Error catch (e, a) {
+    print(a);
+    return null;
+  }
+}
+
+Future<Playlist?> set_playlist_mobile_only(Map map) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/creator/set-playlist-mobile-only';
+
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode(map),
+        )
+        .timeout(Duration(seconds: 200));
+
+    if (response.statusCode == 200) {
+      try {
+        return Playlist.fromJson(json.decode(response.body));
+      } catch (e) {
+        print(e);
+        return null;
+      }
+    } else {
+      return null;
+    }
+  } on TimeoutException catch (e) {
+    print(e.message);
+    return null;
+  } on SocketException {
+    return null;
+  } on Error catch (e, a) {
+    print(a);
+    return null;
+  }
+}
+
+Future<bool> set_playlist_short_previews(Map map) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/creator/set-playlist-short-previews';
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode(map),
+        )
+        .timeout(const Duration(seconds: 30));
+    return response.statusCode == 200;
+  } on TimeoutException {
+    return false;
+  } on SocketException {
+    return false;
+  } catch (_) {
+    return false;
+  }
+}
+
+Future<bool> delete_video(Map map) async {
+  final String url =
+      '${GlobalConfiguration().getValue('api_base_url')}/creator/delete-video';
+
+  try {
+    final response = await client
+        .post(
+          Uri.parse(url),
+          headers: {
+            HttpHeaders.contentTypeHeader: 'application/json',
+            HttpHeaders.authorizationHeader:
+                'Bearer ${currentuser.value.token}',
+          },
+          body: json.encode(map),
+        )
+        .timeout(Duration(seconds: 60));
+
+    print(response.statusCode);
+    return response.statusCode == 200;
+  } on TimeoutException catch (e) {
+    print(e.message);
+    return false;
+  } on SocketException {
+    return false;
+  } catch (_) {
+    return false;
   }
 }
 

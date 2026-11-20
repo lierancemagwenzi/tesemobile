@@ -8,5 +8,10 @@
 	<array>
 		<string>Default</string>
 	</array>
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:tese.africa</string>
+		<string>applinks:client-dev.tese.africa</string>
+	</array>
 </dict>
 </plist>

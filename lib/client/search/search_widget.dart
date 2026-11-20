@@ -5,6 +5,7 @@ import 'package:smacredit/client/channels/empty_widget.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 
 import '../controller/client_user_controller.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 // --- DUMMY MODELS ---
 class SearchVideo {
@@ -168,7 +169,7 @@ class _SearchWidgetState extends StateMVC<SearchWidget> {
         elevation: 0,
         centerTitle: true,
         title: Image.asset(
-          isDark ? "assets/images/logo-light.png" : "assets/images/logo.png",
+          isDark ? AppBrand.logoLightAsset : AppBrand.logoAsset,
           fit: BoxFit.contain,
           height: 50,
         ),

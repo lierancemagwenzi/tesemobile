@@ -2,18 +2,29 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:image_cropper/image_cropper.dart';
+import 'package:smacredit/src/widgets/tese_crop_page.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:smacredit/client/libary/library_widget.dart';
 import 'package:smacredit/client/profile/update_clint_profile.dart';
+import 'package:smacredit/client/profile/become_creator_documents.dart';
+import 'package:smacredit/src/auth/widgets/models/FirstWidget.dart';
+import 'package:smacredit/client/subscriptions/subscription_screen.dart';
+import 'package:smacredit/src/account-management/widgets/member_invites_screen.dart';
 import 'package:smacredit/src/auth/controller/LoginController.dart';
+import 'package:smacredit/src/auth/repository/login_repository.dart'
+    show verifyMyIdentifier, check_identifier, update_identifier;
+import 'package:smacredit/client/profile/add_identifier_screen.dart';
+import 'package:smacredit/src/auth/widgets/models/registration_otp_dialog.dart';
+import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/auth/widgets/models/terms_widget2.dart';
 import 'package:smacredit/src/repositories/settings_repository.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/theme/app_theme.dart';
 import 'package:smacredit/src/theme/theme_service.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 // import 'package:smacredit/src/home/controller/client_controller.dart';
 
 class ClientProfileScreen extends StatefulWidget {
@@ -39,45 +50,80 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
     _con.getClientAccountInfo();
   }
 
+  Future<void> _verifyIdentifier(String identifier) async {
+    final verified = await showRegistrationOtpDialog(context, identifier);
+    if (!verified) return;
+    if (!mounted) return;
+    final confirmed = await verifyMyIdentifier(identifier);
+    if (confirmed) {
+      _con.getClientAccountInfo();
+    }
+  }
+
+  // Adds a missing email/phone, or replaces an existing one. Nothing is written to
+  // the account until the OTP is actually verified — check_identifier +
+  // showRegistrationOtpDialog handle that; update_identifier only saves it
+  // server-side once a completed, verified registration_verification record exists
+  // for the NEW value (the old value, if any, is simply overwritten on success).
+  Future<void> _updateIdentifier(bool isEmail) async {
+    final hadOneAlready = isEmail
+        ? (_con.userInfo?.email ?? '').isNotEmpty
+        : (_con.userInfo?.phone ?? '').isNotEmpty;
+    final identifier = await showAddIdentifierDialog(
+      context,
+      isEmail: isEmail,
+      isChange: hadOneAlready,
+    );
+    if (identifier == null || identifier.isEmpty || !mounted) return;
+
+    final checkResult = await check_identifier(identifier);
+    if (!mounted) return;
+    if (checkResult.valid != true) {
+      CustomMessageHandler().showErrorSnakeBar(
+        context,
+        checkResult.message ?? 'That is already taken.',
+      );
+      return;
+    }
+
+    final verified = await showRegistrationOtpDialog(context, identifier);
+    if (!mounted || !verified) return;
+
+    final result = await update_identifier(identifier);
+    if (!mounted) return;
+    if (result.success) {
+      CustomMessageHandler().showSuccessSnakeBar(
+        context,
+        result.message ?? '${isEmail ? "Email" : "Phone number"} saved successfully',
+      );
+      _con.getClientAccountInfo();
+    } else {
+      CustomMessageHandler().showErrorSnakeBar(
+        context,
+        result.message ?? 'Something went wrong. Try again.',
+      );
+    }
+  }
+
   Future<void> _pickFile(bool isLogo) async {
     FilePickerResult? result = await FilePicker.platform.pickFiles(
       type: FileType.image,
     );
 
     final Color brandGreen = const Color(0xFF00D285);
-    if (result != null) {
-      File file = File(result.files.single.path!);
-      CroppedFile? croppedFile = await ImageCropper().cropImage(
-        sourcePath: file.path,
-        aspectRatio: CropAspectRatio(ratioX: 1, ratioY: 1),
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: 'Crop Image',
-            toolbarColor: brandGreen,
-            toolbarWidgetColor: Colors.white,
-            activeControlsWidgetColor: brandGreen,
-            initAspectRatio: CropAspectRatioPreset.original,
-            lockAspectRatio: false,
-            aspectRatioPresets: [
-              CropAspectRatioPreset.original,
-              CropAspectRatioPreset.square,
-              CropAspectRatioPreset.ratio4x3,
-            ],
+    if (result != null && mounted) {
+      final File? cropped = await Navigator.push<File>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => TeseCropPage(
+            imageFile: File(result.files.single.path!),
+            // null = free crop (user can adjust ratio freely)
           ),
-          IOSUiSettings(
-            title: 'Crop Image',
-
-            aspectRatioPresets: [
-              CropAspectRatioPreset.original,
-              CropAspectRatioPreset.square,
-              CropAspectRatioPreset.ratio4x3,
-            ],
-          ),
-        ],
+        ),
       );
-
-      if (croppedFile != null) {
-        _con.uploadProfile(File(croppedFile.path), isLogo);
+      if (!mounted) return;
+      if (cropped != null) {
+        _con.uploadProfile(cropped, isLogo);
       }
     }
   }
@@ -88,8 +134,11 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
     final Color textColor = isDark ? Colors.white : Colors.black;
     final Color subTextColor = isDark ? Colors.white70 : Colors.black54;
 
+    // Was `user?.email != null`, which is always false for phone-only accounts
+    // (no email on file) even though they're genuinely signed in — id is the
+    // actual identity check used elsewhere (see UtilsHelper.ensureAuth).
     bool loggedIn =
-        currentuser.value.user?.email != null && _con.userInfo != null;
+        currentuser.value.user?.id != null && _con.userInfo != null;
 
     return CustomOverlay(
       loading: _con.loading,
@@ -101,25 +150,25 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
           automaticallyImplyLeading: false,
           elevation: 0,
           centerTitle: true,
-          actions: _con.userInfo == null
-              ? null
-              : [
-                  InkWell(
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute<void>(
-                          builder: (context) =>
-                              UpdateProfileScreen(user: _con.userInfo!),
-                        ),
-                      ).then((v) {
-                        _con.getClientAccountInfo();
-                      });
-                    },
-
-                    child: Icon(Icons.edit),
-                  ),
-                ],
+          // actions: _con.userInfo == null
+          //     ? null
+          //     : [
+          //         InkWell(
+          //           onTap: () {
+          //             Navigator.push(
+          //               context,
+          //               MaterialPageRoute<void>(
+          //                 builder: (context) =>
+          //                     UpdateProfileScreen(user: _con.userInfo!),
+          //               ),
+          //             ).then((v) {
+          //               _con.getClientAccountInfo();
+          //             });
+          //           },
+          //
+          //           child: Icon(Icons.edit),
+          //         ),
+          //       ],
           title: Text(
             "Profile",
             style: TextStyle(
@@ -145,10 +194,14 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 20),
                 child: Text(
-                  "App Version: 1.0.3(2)",
+                  "App Version: 3.0.31 (build $kCurrentBuild)",
                   style: TextStyle(color: subTextColor, fontSize: 12),
                 ),
               ),
+              // Clears the bottom nav bar / mini player, same as home.dart and
+              // music_home.dart — without this the last menu item (Sign out)
+              // ends up hidden behind them.
+              const SizedBox(height: 100),
             ],
           ),
         ),
@@ -432,6 +485,18 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
     );
   }
 
+  // Shows whichever of email/phone is actually on the account — was hardcoded to
+  // email, which literally rendered the string "null" for phone-only accounts.
+  String _contactSubtitle() {
+    final email = _con.userInfo?.email;
+    final phone = _con.userInfo?.phone;
+    final parts = [
+      if (email != null && email.isNotEmpty) email,
+      if (phone != null && phone.isNotEmpty) phone,
+    ];
+    return parts.join(' • ');
+  }
+
   // 2. NAME & STATS
   Widget _buildStatisticsRow(bool isDark, Color textColor, Color subTextColor) {
     return Padding(
@@ -448,7 +513,7 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
             ),
           ),
           Text(
-            "${_con.userInfo?.email}",
+            _contactSubtitle(),
             style: TextStyle(color: subTextColor, fontSize: 14),
           ),
           const SizedBox(height: 5),
@@ -515,15 +580,72 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
                 context,
                 '/PersonalDetails',
                 arguments: _con.userInfo,
+              ).then((v){
+                _con.getClientAccountInfo();
+              });
+            },
+          ),
+        if (loggedIn &&
+            _con.userInfo?.emailOriginallyVerifiedAt == null &&
+            (_con.userInfo?.email ?? '').isNotEmpty)
+          _menuItem(
+            Icons.mark_email_unread_outlined,
+            "Verify Email",
+            voidCallback: () => _verifyIdentifier(_con.userInfo!.email!),
+          ),
+        if (loggedIn &&
+            _con.userInfo?.phoneOriginallyVerifiedAt == null &&
+            (_con.userInfo?.phone ?? '').isNotEmpty)
+          _menuItem(
+            Icons.phonelink_lock_outlined,
+            "Verify Phone",
+            voidCallback: () => _verifyIdentifier(_con.userInfo!.phone!),
+          ),
+        if (loggedIn)
+          _menuItem(
+            (_con.userInfo?.email ?? '').isEmpty
+                ? Icons.add_circle_outline
+                : Icons.edit_outlined,
+            (_con.userInfo?.email ?? '').isEmpty ? "Add Email" : "Change Email",
+            voidCallback: () => _updateIdentifier(true),
+          ),
+        if (loggedIn)
+          _menuItem(
+            (_con.userInfo?.phone ?? '').isEmpty
+                ? Icons.add_circle_outline
+                : Icons.edit_outlined,
+            (_con.userInfo?.phone ?? '').isEmpty ? "Add Phone" : "Change Phone",
+            voidCallback: () => _updateIdentifier(false),
+          ),
+        if (loggedIn)
+          _menuItem(
+            Icons.manage_accounts_outlined,
+            "My Invites & Accounts",
+            voidCallback: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                    builder: (_) => const MemberInvitesScreen()),
               );
             },
           ),
-        if (loggedIn)
+        // if (loggedIn)
           _menuItem(
             Icons.file_download_outlined,
             "Downloads",
             voidCallback: () {
               Navigator.pushNamed(context, '/Downloads');
+            },
+          ),
+        if (loggedIn)
+          _menuItem(
+            Icons.library_books_outlined,
+            "My Library",
+            voidCallback: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MyLibraryWidget()),
+              );
             },
           ),
         // if (loggedIn)
@@ -536,33 +658,57 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
         //       onChanged: (v) => setState(() => isNotificationsEnabled = v),
         //     ),
         //   ),
-        _menuItem(
-          Icons.wb_sunny_outlined,
-          "Dark Mode",
-          trailing: Switch(
-            value: isDark,
-            activeColor: brandGreen,
-            onChanged: (v) async {
-              if (v == true) {
-                themeNotifier.value = ThemeMode.dark;
-              } else {
-                themeNotifier.value = ThemeMode.dark;
-
-                // themeNotifier.value = ThemeMode.light;
-              }
-              setState(() {});
-              await ThemeService().saveThemeMode(v);
-
-              // Add your theme toggle logic here
-            },
-          ),
-        ),
+        // _menuItem(
+        //   Icons.wb_sunny_outlined,
+        //   "Dark Mode",
+        //   trailing: Switch(
+        //     value: isDark,
+        //     activeColor: brandGreen,
+        //     onChanged: (v) async {
+        //       if (v == true) {
+        //         themeNotifier.value = ThemeMode.dark;
+        //       } else {
+        //         themeNotifier.value = ThemeMode.dark;
+        //
+        //         // themeNotifier.value = ThemeMode.light;
+        //       }
+        //       setState(() {});
+        //       await ThemeService().saveThemeMode(v);
+        //
+        //       // Add your theme toggle logic here
+        //     },
+        //   ),
+        // ),
         // if (loggedIn)
         //   _menuItem(
         //     Icons.settings_outlined,
         //     "Accounts Settings",
         //     voidCallback: () {
         //       Navigator.pushNamed(context, '/AccountSettings');
+        //     },
+        //   ),
+        if (loggedIn && currentuser.value.user?.userType == 'client')
+          _menuItem(
+            Icons.switch_account_outlined,
+            "Become a Creator",
+            voidCallback: () async {
+              final converted = await Navigator.push<bool>(
+                context,
+                MaterialPageRoute(builder: (_) => const BecomeCreatorDocuments()),
+              );
+              if (converted == true) setState(() {});
+            },
+          ),
+        // if (loggedIn)
+        //   _menuItem(
+        //     Icons.workspace_premium_outlined,
+        //     "My Subscription",
+        //     voidCallback: () {
+        //       Navigator.push(
+        //         context,
+        //         MaterialPageRoute(
+        //             builder: (_) => const SubscriptionScreen()),
+        //       );
         //     },
         //   ),
         if (loggedIn)
@@ -578,7 +724,10 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
             Icons.access_time,
             "Recently Played Media",
             voidCallback: () {
-              Navigator.pushNamed(context, '/Dashboard', arguments: 2);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MyLibraryWidget()),
+              );
             },
           ),
         if (loggedIn)
@@ -586,7 +735,10 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
             Icons.shopping_bag_outlined,
             "Purchased Media",
             voidCallback: () {
-              Navigator.pushNamed(context, '/Dashboard', arguments: 2);
+              Navigator.push(
+                context,
+                MaterialPageRoute(builder: (_) => const MyLibraryWidget()),
+              );
             },
           ),
 
@@ -672,7 +824,7 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
     final String appLink = Platform.isAndroid ? playStoreUrl : appleStoreUrl;
 
     final String message =
-        'Check out Tese Africa! 🌍 The secure platform for African content creators. '
+        'Check out ${AppBrand.appName}! 🌍 The secure platform for African content creators. '
         'Download it here: $appLink';
 
     // Position the share sheet for iPads (required to prevent crashes)
@@ -680,7 +832,7 @@ class _ClientProfileScreenState extends StateMVC<ClientProfileScreen> {
 
     await Share.share(
       message,
-      subject: 'Join Tese Africa',
+      subject: 'Join ${AppBrand.appName}',
       sharePositionOrigin: box!.localToGlobal(Offset.zero) & box.size,
     );
   }

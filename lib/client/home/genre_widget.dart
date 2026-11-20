@@ -6,6 +6,7 @@ import 'package:smacredit/client/models/dashboard_model.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 
 import '../../src/models/UserModel.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class GenreDetailWidget extends StatelessWidget {
   final Category genre;
@@ -250,7 +251,7 @@ class _GenreArtistsTabState extends StateMVC<GenreArtistsTab> {
           const Icon(LucideIcons.users, size: 12, color: Colors.grey),
           const SizedBox(width: 4),
           Text(
-            "Artist • Tese Africa",
+            "Artist • ${AppBrand.appName}",
             style: TextStyle(
               color: isDark ? Colors.white54 : Colors.black54,
               fontSize: 12,
@@ -434,7 +435,7 @@ class _GenreAlbumsTabState extends StateMVC<GenreAlbumsTab> {
           ),
           const SizedBox(height: 2),
           Text(
-            album.channel?.creator?.fullname ?? 'Tese Artist',
+            album.channel?.creator?.fullname ?? '${AppBrand.appName} Artist',
             maxLines: 1,
             style: TextStyle(
               color: isDark ? Colors.white54 : Colors.black54,

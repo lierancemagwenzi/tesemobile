@@ -9,6 +9,7 @@ import 'package:smacredit/src/models/UserModel.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class CategoryWidget extends StatefulWidget {
   final Category category;
@@ -188,7 +189,7 @@ class _CategoryWidgetState extends StateMVC<CategoryWidget> {
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  user.description ?? 'Tese content creator',
+                  user.description ?? '${AppBrand.appName} content creator',
                   style: TextStyle(
                     color: subTextColor,
                     fontSize: 13,

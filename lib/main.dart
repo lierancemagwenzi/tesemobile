@@ -1,12 +1,18 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:app_links/app_links.dart';
 import 'package:audio_service/audio_service.dart';
 import 'package:background_downloader/background_downloader.dart';
+import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:smacredit/src/services/analytics_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_downloader/flutter_downloader.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 // import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -30,41 +36,68 @@ import 'package:smacredit/src/repositories/settings_repository.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/theme/app_theme.dart';
 import 'package:smacredit/src/theme/theme_service.dart';
+import 'package:screen_protector/screen_protector.dart';
+import 'package:smacredit/src/connectivity/connectivity_service.dart';
+import 'package:smacredit/src/connectivity/offline_banner.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 late MyAudioHandler teseAudioHandler;
 
+/// Default entry point — used by `flutter run`/Xcode with no explicit target
+/// (e.g. the plain "Runner" scheme). Defaults to the Tese brand; the flavor
+/// builds (Android product flavors, iOS "tese"/"strima" schemes once set up)
+/// use lib/main_tese.dart / lib/main_strima.dart instead, which set
+/// [AppBrand.current] before calling [bootstrap].
 void main() async {
+  AppBrand.current = Brand.tese;
+  await bootstrap();
+}
+
+Future<void> bootstrap() async {
   WidgetsFlutterBinding.ensureInitialized();
+  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await ScreenProtector.preventScreenshotOn();
+  await ScreenProtector.protectDataLeakageOn();
 
   await FlutterDownloader.initialize(
-    debug: true, // set to false in production
-    ignoreSsl: true, // option to ignore SSL (use with caution)
+    debug: true,
+    ignoreSsl: true,
   );
   teseAudioHandler = await AudioService.init(
     builder: () => MyAudioHandler(),
-    config: const AudioServiceConfig(
+    config: AudioServiceConfig(
       androidNotificationChannelId: 'com.tese.africa.audio',
-      androidNotificationChannelName: 'Tese Audio Playback',
+      androidNotificationChannelName: '${AppBrand.appName} Audio Playback',
     ),
   );
   DownloadService.init();
-  // Load saved theme
   ThemeMode savedMode = await ThemeService().loadThemeMode();
   themeNotifier.value = savedMode;
-  await GlobalConfiguration().loadFromAsset("app_settings");
+  await GlobalConfiguration().loadFromAsset(AppBrand.settingsAssetName);
   await Firebase.initializeApp(options: getOptions());
+
+  // ── Crashlytics ──────────────────────────────────────────────────────────
+  FlutterError.onError = FirebaseCrashlytics.instance.recordFlutterFatalError;
+  PlatformDispatcher.instance.onError = (error, stack) {
+    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    return true;
+  };
+  await FirebaseCrashlytics.instance
+      .setCrashlyticsCollectionEnabled(!kDebugMode);
+
+  // ─────────────────────────────────────────────────────────────────────────
+
   FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
   settingRepo.initSettings();
+  settingRepo.loadViewerId();
   LoadUser();
   init();
 
-  // uploadManager.initialize();
   await FileDownloader().trackTasks();
-
-  // 2. Processes events that happened while app was dead
   await FileDownloader().resumeFromBackground();
   uploadListener();
   await TeseUploadManager.instance.loadHistory();
+  await ConnectivityService.instance.init();
   initializeDateFormatting().then((_) => runApp(TeseApp()));
 }
 
@@ -119,6 +152,32 @@ uploadListener() {
 }
 
 getOptions() {
+  // Strima has its own, fully separate Firebase project (strima-1d404) — deliberately
+  // NOT sharing tese-eba00, since Firebase Auth's uid namespace is project-scoped (not
+  // per-app), and both backends independently mint custom tokens from their own MySQL
+  // autoincrement user ids, which would otherwise collide across apps.
+  if (AppBrand.isStrima) {
+    if (Platform.isAndroid) {
+      return FirebaseOptions(
+        apiKey: 'AIzaSyAtZ0QjF6a1XPhGbw5LKyEmA1ALvilpKTc',
+        appId: '1:30534407998:android:e3b6e449e22e5a41613e6f',
+        messagingSenderId: '30534407998',
+        projectId: 'strima-1d404',
+      );
+    }
+    // TODO(strima-brand): PLACEHOLDER — no iOS app has been registered under the
+    // strima-1d404 Firebase project yet, so this falls back to Tese's real iOS
+    // credentials (same stand-in pattern used before the Android values existed).
+    // Register com.smatechgroup.strima as an iOS app in that project's console,
+    // then swap these four values for the real ones it generates.
+    return FirebaseOptions(
+      apiKey: 'AIzaSyBROAsynXBIQd71vbnKnIa5aMxP1i-dfis',
+      appId: '1:663952460068:ios:6d56a137a520e9311a4bb1',
+      messagingSenderId: '663952460068',
+      projectId: 'tese-eba00',
+      iosBundleId: 'com.smatechgoup.tese',
+    );
+  }
   if (1 == 1) {
     return Platform.isAndroid
         ? FirebaseOptions(
@@ -193,8 +252,136 @@ Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
 
 final TeseRouteObserver teseObserver = TeseRouteObserver();
 
-class TeseApp extends StatelessWidget {
+class TeseApp extends StatefulWidget {
   const TeseApp({super.key});
+
+  @override
+  State<TeseApp> createState() => _TeseAppState();
+}
+
+class _TeseAppState extends State<TeseApp> {
+  StreamSubscription<Uri>? _linkSub;
+  String? _lastHandledSlug;
+  DateTime? _lastHandledAt;
+  // Latches true the first time the app lands on Dashboard, and never resets.
+  // Used to gate the TV-approve/TV-purchase pushes: only the *first*
+  // Splash/Login -> Dashboard transition races with pushReplacementNamed
+  // (see _maybeConsumePending); once Dashboard has been reached at all, the
+  // app is in steady state and it's always safe to push on top of whatever
+  // screen is currently showing.
+  bool _reachedDashboard = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _initDeepLinks();
+    // Covers the case where the deep link arrived while logged out, or while
+    // Splash/Login is still mid-navigation: resume once currentuser has a
+    // token AND the app has actually settled on Dashboard (see the
+    // currentRouteName guard in _maybeConsumePending — pushing any earlier
+    // risks getting clobbered by Splash/Login's own pushReplacementNamed).
+    currentuser.addListener(_maybeConsumePending);
+    currentRouteName.addListener(_maybeConsumePending);
+  }
+
+  @override
+  void dispose() {
+    _linkSub?.cancel();
+    currentuser.removeListener(_maybeConsumePending);
+    currentRouteName.removeListener(_maybeConsumePending);
+    super.dispose();
+  }
+
+  Future<void> _initDeepLinks() async {
+    final appLinks = AppLinks();
+    _linkSub = appLinks.uriLinkStream.listen(_handleLink);
+    final initial = await appLinks.getInitialLink();
+    if (initial != null) {
+      _handleLink(initial);
+    }
+  }
+
+  void _handleLink(Uri uri) {
+    final segments = uri.pathSegments;
+    if (segments.length < 2) return;
+    final type = segments[0];
+    final slug = segments[1];
+    // On iOS, app_links delivers the initial link on both getInitialLink()
+    // and uriLinkStream. Ignore the duplicate if the same key arrives
+    // within 10 seconds.
+    final key = (type == 'tv' && slug == 'approve')
+        ? uri.queryParameters['code']
+        : slug;
+    final now = DateTime.now();
+    if (key == _lastHandledSlug &&
+        _lastHandledAt != null &&
+        now.difference(_lastHandledAt!) < const Duration(seconds: 10)) {
+      return;
+    }
+    _lastHandledSlug = key;
+    _lastHandledAt = now;
+    if (type == 'video') {
+      pendingVideoSlug.value = slug;
+    } else if (type == 'creators') {
+      pendingCreatorSlug.value = slug;
+    } else if (type == 'channels') {
+      final id = int.tryParse(slug);
+      if (id != null) pendingChannelId.value = id;
+    } else if (type == 'tv' && slug == 'approve') {
+      final code = uri.queryParameters['code'];
+      if (code != null && code.isNotEmpty) {
+        pendingTvApproveCode.value = code;
+        _maybeConsumePending();
+      }
+    } else if (type == 'pay') {
+      // /pay/{code} — code is the path segment itself (not a query param).
+      if (slug.isNotEmpty) {
+        pendingPurchaseCode.value = slug;
+        _maybeConsumePending();
+      }
+    }
+  }
+
+  /// Both TV sign-in (/tv/approve) and TV purchase (/pay/{code}) require an
+  /// authenticated user. If the app was opened via the deep link while
+  /// logged out, or while Splash/Login is still mid-navigation, the code
+  /// stays pending until both the user is signed in and the app has landed
+  /// on Dashboard at least once. Pushing any earlier would get silently
+  /// clobbered — Splash/Login finish with pushReplacementNamed, which
+  /// replaces whatever is currently on top of the stack, not specifically
+  /// the Splash/Login route. Once Dashboard has been reached, it's safe to
+  /// push regardless of which screen is currently showing (e.g. app already
+  /// open on a video/profile screen).
+  void _maybeConsumePending() {
+    if (currentRouteName.value == '/Dashboard') _reachedDashboard = true;
+    final token = currentuser.value.token;
+    if (token == null || token.isEmpty) return;
+    if (!_reachedDashboard) return;
+
+    final tvApproveCode = pendingTvApproveCode.value;
+    if (tvApproveCode != null && tvApproveCode.isNotEmpty) {
+      pendingTvApproveCode.value = null;
+      _pushAfterFrame('/TvApprove', tvApproveCode);
+    }
+
+    final purchaseCode = pendingPurchaseCode.value;
+    if (purchaseCode != null && purchaseCode.isNotEmpty) {
+      pendingPurchaseCode.value = null;
+      _pushAfterFrame('/TvPurchase', purchaseCode);
+    }
+  }
+
+  /// addPostFrameCallback only fires once a frame actually runs. On a
+  /// static screen (e.g. idle on Dashboard with nothing animating), no new
+  /// frame gets scheduled on its own, so the callback can sit unfired
+  /// indefinitely — the deep link would silently appear to do nothing.
+  /// scheduleFrame() forces one so the push always happens promptly.
+  void _pushAfterFrame(String routeName, String argument) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      navigatorKey.currentState?.pushNamed(routeName, arguments: argument);
+    });
+    WidgetsBinding.instance.scheduleFrame();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -206,9 +393,12 @@ class TeseApp extends StatelessWidget {
           darkTheme: darkTheme,
           themeMode: mode,
           navigatorKey: settingRepo.navigatorKey,
-          title: 'Tese',
+          title: AppBrand.appName,
           initialRoute: '/Splash',
-          navigatorObservers: [teseObserver],
+          onGenerateInitialRoutes: (_) => [
+            RouteGenerator.generateRoute(const RouteSettings(name: '/Splash')),
+          ],
+          navigatorObservers: [teseObserver, AnalyticsService.instance.observer],
           onGenerateRoute: RouteGenerator.generateRoute,
           debugShowCheckedModeBanner: false,
           localizationsDelegates: const [FormBuilderLocalizations.delegate],
@@ -219,12 +409,38 @@ class TeseApp extends StatelessWidget {
               children: [
                 // 1. The main app content (Navigator)
                 child!,
+                // 2. Offline banner (slides up from bottom when offline)
+                ValueListenableBuilder<String?>(
+                  valueListenable: currentRouteName,
+                  builder: (context, routeName, _) {
+                    if (routeName == '/Splash' ||
+                        routeName == '/First' ||
+                        routeName == '/Downloads' ||
+                        routeName == '/OfflineShortsPlayer' ||
+                        routeName == '/OfflineAudioPlayer' ||
+                        routeName == '/OfflinePlayer' ||
+                        routeName == '/Player' ||
+                        routeName == '/VideoTrailer' ||
+                        routeName == '/ShortsScreen' ||
+                        routeName == '/CreatorShortsScreen' ||
+                        routeName == '/LiveEventPlayer') {
+                      return const SizedBox.shrink();
+                    }
+                    return const Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: OfflineBanner(),
+                    );
+                  },
+                ),
                 ValueListenableBuilder<String?>(
                   valueListenable: currentRouteName,
                   builder: (context, routeName, _) {
                     // If we are on a full player screen, hide the mini player
                     if (routeName == '/TeseAudoPlayer' ||
-                        routeName == '/OfflineAudioPlayer') {
+                        routeName == '/OfflineAudioPlayer' ||
+                        routeName == '/Player') {
                       return const SizedBox.shrink();
                     }
 

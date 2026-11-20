@@ -31,6 +31,11 @@ abstract class FlutterDocScannerPlatform extends PlatformInterface {
     throw UnimplementedError('ScanDocuments() has not been implemented.');
   }
 
+  Future<dynamic> getScannedDocumentAsImages() {
+    throw UnimplementedError(
+        'getScannedDocumentAsImages() has not been implemented.');
+  }
+
   Future<dynamic> getScanDocumentsUri() {
     throw UnimplementedError('ScanDocuments() has not been implemented.');
   }

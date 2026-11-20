@@ -361,6 +361,7 @@ import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/content-creator/widgets/success_dialog.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdatePlayListWidget extends StatefulWidget {
   final Playlist playlist;
@@ -610,7 +611,7 @@ class _UpdatePlayListWidgetState extends StateMVC<UpdatePlayListWidget> {
       validator: (v) => (v == null || v.isEmpty) ? 'Required' : null,
       decoration: InputDecoration(
         labelText: label,
-        prefixIcon: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+        prefixIcon: Icon(icon, size: 20, color: AppBrand.primary),
         filled: true,
         fillColor: isDark ? Colors.white.withOpacity(0.05) : Colors.white,
         border: OutlineInputBorder(
@@ -645,7 +646,7 @@ class _UpdatePlayListWidgetState extends StateMVC<UpdatePlayListWidget> {
           if (icon != null)
             Padding(
               padding: const EdgeInsets.only(right: 10),
-              child: Icon(icon, size: 20, color: const Color(0xFF679E4F)),
+              child: Icon(icon, size: 20, color: AppBrand.primary),
             ),
           Expanded(
             child: DropdownButtonHideUnderline(
@@ -704,7 +705,7 @@ class _UpdatePlayListWidgetState extends StateMVC<UpdatePlayListWidget> {
           style: const TextStyle(fontSize: 12, color: Colors.grey),
         ),
         value: value,
-        activeColor: const Color(0xFF679E4F),
+        activeColor: AppBrand.primary,
         onChanged: onChanged,
       ),
     );
@@ -715,8 +716,8 @@ class _UpdatePlayListWidgetState extends StateMVC<UpdatePlayListWidget> {
       width: double.infinity,
       height: 55,
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFF679E4F), Color(0xFFBCCB4F)],
+        gradient: LinearGradient(
+          colors: [AppBrand.primary, Color(0xFFBCCB4F)],
         ),
         borderRadius: BorderRadius.circular(12),
       ),

@@ -23,7 +23,17 @@ final http.Client client = RetryClient(
 );
 ValueNotifier<UserModel> currentuser = ValueNotifier(UserModel());
 
+/// Holds the original member's token while impersonating a creator account.
+/// Null when not in management mode.
+ValueNotifier<String?> originalMemberToken = ValueNotifier(null);
+
 ValueNotifier<String> current_registration_email = ValueNotifier('');
+ValueNotifier<String> current_registration_phone = ValueNotifier('');
+// Admin feature flag, fetched once at the start of registration (CheckEmailWidget) and read
+// downstream (client_registration.dart / RegisterDetailsWidget.dart) — see get_phone_signup_enabled.
+// Starts false (phone hidden) so nothing flashes in and out while the fetch is in flight; flips to
+// the real value once the call completes.
+ValueNotifier<bool> phoneSignupEnabled = ValueNotifier(false);
 final cloudFrontCookieNotifier = CloudFrontCookieNotifier();
 
 bool isV1=false;

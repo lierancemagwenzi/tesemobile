@@ -44,7 +44,11 @@ import 'package:smacredit/src/addresses/AddressesWidget.dart';
 import 'package:smacredit/src/addresses/NextOfKinModel.dart';
 import 'package:smacredit/src/addresses/SignatureWidget.dart';
 import 'package:smacredit/src/addresses/models/DocumentTypeModel.dart';
+import 'package:smacredit/src/auth/widgets/account_type_screen.dart';
 import 'package:smacredit/src/auth/widgets/landing_screen.dart';
+import 'package:smacredit/src/auth/widgets/supporter_registration_screen.dart';
+import 'package:smacredit/src/auth/widgets/tv_approve_screen.dart';
+import 'package:smacredit/client/payments/widgets/tv_purchase_screen.dart';
 import 'package:smacredit/src/auth/widgets/signup_method_screen.dart';
 import 'package:smacredit/src/auth/models/sign_up_type.dart';
 import 'package:smacredit/src/auth/widgets/models/CheckEmailWidget.dart';
@@ -73,6 +77,8 @@ import 'package:smacredit/src/content-creator/widgets/update_channe.dart';
 import 'package:smacredit/src/content-creator/widgets/update_playlist.dart';
 import 'package:smacredit/src/content-creator/widgets/update_video.dart';
 import 'package:smacredit/src/content-creator/widgets/uploadProgress.dart';
+import 'package:smacredit/src/account-management/widgets/account_management_screen.dart';
+import 'package:smacredit/src/account-management/widgets/member_invites_screen.dart';
 import 'package:smacredit/src/content-creator/widgets/video_description.dart';
 import 'package:smacredit/src/content-creator/widgets/video_player.dart';
 import 'package:smacredit/src/credit/PaymentWidget.dart';
@@ -110,6 +116,8 @@ import 'package:smacredit/src/profile/widgets/upload_document.dart';
 import 'package:smacredit/src/repositories/settings_repository.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/scanner/IDScanner.dart';
+import 'package:smacredit/client/shorts/shorts_screen.dart';
+import 'package:smacredit/src/splash/force_update_screen.dart';
 import 'package:smacredit/src/splash/splashscreen.dart';
 import 'package:smacredit/src/widgets/LostWidget.dart';
 
@@ -122,10 +130,39 @@ import 'credit/ScanToPay.dart';
 class RouteGenerator {
   static Route<dynamic> generateRoute(RouteSettings settings) {
     final args = settings.arguments;
+    // Deep-link URIs must never reach the router directly — app_links handles
+    // them. Swallow any full URL or /video/ path so Flutter never clears the
+    // navigator stack or shows LostWidget.
+    final name = settings.name ?? '';
+    if (name.startsWith('http://') ||
+        name.startsWith('https://') ||
+        name.startsWith('/video/') ||
+        name.startsWith('video/') ||
+        name.startsWith('/creators/') ||
+        name.startsWith('creators/') ||
+        name.startsWith('/channels/') ||
+        name.startsWith('channels/') ||
+        name.startsWith('/tv/') ||
+        name.startsWith('tv/') ||
+        name.startsWith('/pay/') ||
+        name.startsWith('pay/')) {
+      return CupertinoPageRoute(
+        builder: (_) => const SizedBox.shrink(),
+        settings: settings,
+      );
+    }
     currentRouteName.value = settings.name;
     switch (settings.name) {
       case '/Splash':
-        return CupertinoPageRoute(builder: (_) => SplashScreen());
+        return CupertinoPageRoute(
+          settings: const RouteSettings(name: '/Splash'),
+          builder: (_) => SplashScreen(),
+        );
+
+      case '/ForceUpdate':
+        final url = args is String ? args : '';
+        return CupertinoPageRoute(
+            builder: (_) => ForceUpdateScreen(storeUrl: url));
 
       //client
 
@@ -154,23 +191,34 @@ class RouteGenerator {
       case '/Search':
         return CupertinoPageRoute(builder: (_) => SearchWidget());
       case '/Downloads':
-        return CupertinoPageRoute(builder: (_) => DownloadsScreen());
+        return CupertinoPageRoute(
+          settings: const RouteSettings(name: '/Downloads'),
+          builder: (_) => DownloadsScreen(),
+        );
 
       //players
       case '/Player':
         final args = settings.arguments as Map;
         return CupertinoPageRoute(
+          settings: const RouteSettings(name: '/Player'),
           builder: (_) => MediaDispatcherScreen(
-            // channel: args['channel'] as Channel,
             video: args['video'] as Video,
           ),
         );
 
       case '/OnBoarding':
         return CupertinoPageRoute(builder: (_) => OnBoardingWidget());
+      case '/AccountType':
+        return CupertinoPageRoute(builder: (_) => const AccountTypeScreen());
+      case '/SupporterRegistration':
+        return CupertinoPageRoute(
+          builder: (_) => const SupporterRegistrationScreen(),
+        );
       case '/SelectCountry':
         return CupertinoPageRoute(
-          builder: (_) => RegistrationSelectCountryWidget(),
+          builder: (_) => RegistrationSelectCountryWidget(
+            signUpType: args is SignUpType ? args : null,
+          ),
         );
 
       case '/SignUpMethod':
@@ -248,6 +296,7 @@ class RouteGenerator {
       case '/VideoTrailer':
         final args = settings.arguments as Map;
         return CupertinoPageRoute(
+          settings: const RouteSettings(name: '/VideoTrailer'),
           builder: (_) => TrailerPlayerWidget(video: args['video'] as Video),
         );
 
@@ -359,8 +408,12 @@ class RouteGenerator {
         );
 
       case '/VisaMastercardPayment':
+        final visaArgs = args as VisaPaymentArgs;
         return CupertinoPageRoute(
-          builder: (_) => VisMasterCardPayment(paymentCode: args as String),
+          builder: (_) => VisMasterCardPayment(
+            response: visaArgs.response,
+            method: visaArgs.method,
+          ),
         );
 
       case '/PaymentWaitingScreen':
@@ -420,6 +473,7 @@ class RouteGenerator {
           builder: (_) => OTPWidget(
             userModel: payload['user'] as UserModel,
             action: payload['action'] as String,
+            identifier: payload['identifier'] as String?,
           ),
         );
 
@@ -460,9 +514,22 @@ class RouteGenerator {
 
       case "/First":
         return MaterialPageRoute(
+          settings: const RouteSettings(name: '/First'),
           builder: (BuildContext context) {
             return isV1 ? FirstWidget() : TeseLandingScreen();
           },
+        );
+      case '/TvApprove':
+        return CupertinoPageRoute(
+          settings: settings,
+          fullscreenDialog: true,
+          builder: (_) => TvApproveScreen(code: args as String),
+        );
+      case '/TvPurchase':
+        return CupertinoPageRoute(
+          settings: settings,
+          fullscreenDialog: true,
+          builder: (_) => TvPurchaseScreen(code: args as String),
         );
       case "/CreateChannel":
         return MaterialPageRoute(
@@ -608,9 +675,34 @@ class RouteGenerator {
               video: args['video'] as Video,
               channel: args['channel'] as Channel,
               playlist: args['playlist'] as Playlist,
+              canSetFreePreview: args['canSetFreePreview'] as bool? ?? true,
             );
           },
         );
+      case '/AccountManagement':
+        return CupertinoPageRoute(
+            builder: (_) => const AccountManagementScreen());
+
+      case '/MemberInvites':
+        return CupertinoPageRoute(
+            builder: (_) => const MemberInvitesScreen());
+
+      case '/ShortsScreen':
+        return CupertinoPageRoute(
+          settings: const RouteSettings(name: '/ShortsScreen'),
+          builder: (_) => const ShortsScreen(),
+        );
+
+      case '/CreatorShortsScreen':
+        final args = settings.arguments as Map<String, dynamic>?;
+        return CupertinoPageRoute(
+          settings: const RouteSettings(name: '/CreatorShortsScreen'),
+          builder: (_) => CreatorShortsScreen(
+            userId: args?['userId'] as int? ?? 0,
+            creatorName: args?['creatorName'] as String?,
+          ),
+        );
+
       case "/ChannelListScreen":
         return MaterialPageRoute(
           builder: (BuildContext context) {

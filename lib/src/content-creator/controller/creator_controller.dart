@@ -531,24 +531,23 @@ class CreatorController extends ControllerMVC {
     return null;
   }
 
-  Future<Video?> deleteVideo(Map map) async {
+  Future<bool> deleteVideo(Map map) async {
     setState(() {
       loading = true;
     });
-
     try {
+      final success = await delete_video(map);
+      return success;
+    } catch (e) {
+      if (kDebugMode) {
+        print("deleteVideo error: $e");
+      }
+      return false;
+    } finally {
       setState(() {
         loading = false;
       });
-      Video? playlist = await delete_video(map);
-
-      return playlist;
-    } catch (e) {
-      if (kDebugMode) {
-        print("the_error");
-      }
     }
-    return null;
   }
 
   Future<Video?> updateVideoVisibility(Map map) async {
@@ -568,6 +567,58 @@ class CreatorController extends ControllerMVC {
     }
 
     return null;
+  }
+
+  Future<Video?> setFreePreview(Map map) async {
+    setState(() => loading = true);
+    try {
+      Video? video = await set_free_preview(map);
+      setState(() => loading = false);
+      return video;
+    } catch (e) {
+      setState(() => loading = false);
+      if (kDebugMode) print("setFreePreview error: $e");
+    }
+    return null;
+  }
+
+  Future<Video?> setMobileOnly(Map map) async {
+    setState(() => loading = true);
+    try {
+      Video? video = await set_mobile_only(map);
+      setState(() => loading = false);
+      return video;
+    } catch (e) {
+      setState(() => loading = false);
+      if (kDebugMode) print("setMobileOnly error: $e");
+    }
+    return null;
+  }
+
+  Future<Playlist?> setPlaylistMobileOnly(Map map) async {
+    setState(() => loading = true);
+    try {
+      Playlist? playlist = await set_playlist_mobile_only(map);
+      setState(() => loading = false);
+      return playlist;
+    } catch (e) {
+      setState(() => loading = false);
+      if (kDebugMode) print("setPlaylistMobileOnly error: $e");
+    }
+    return null;
+  }
+
+  Future<bool> setPlaylistShortPreviews(Map map) async {
+    setState(() => loading = true);
+    try {
+      final result = await set_playlist_short_previews(map);
+      setState(() => loading = false);
+      return result;
+    } catch (e) {
+      setState(() => loading = false);
+      if (kDebugMode) print("setPlaylistShortPreviews error: $e");
+      return false;
+    }
   }
 
   Future<Video?> createVideo(Map map) async {

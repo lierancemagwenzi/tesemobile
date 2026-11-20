@@ -1,17 +1,10 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/client/controller/client_user_controller.dart';
-import 'package:smacredit/client/payments/models/payment.dart';
-import 'package:smacredit/client/payments/models/payment_response.dart';
-import 'package:smacredit/client/payments/widgets/payment_form.dart';
-import 'package:smacredit/client/payments/widgets/payment_widget.dart';
-import 'package:smacredit/client/payments/widgets/qr_code_payment.dart';
+import 'package:smacredit/client/payments/widgets/channel_purchase_button.dart';
 import 'package:smacredit/src/content-creator/events/widgets/creator_events.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
-import 'package:smacredit/src/helpers/Message.dart';
-import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
 
@@ -168,47 +161,39 @@ class _YouTubeStyleChannelScreenState
                                 // Subscribe Button
                                 if (_con.channel != null &&
                                     _con.channel?.subscriptionEnabled == true)
-                                  SizedBox(
-                                    width: double.infinity,
-                                    child: ElevatedButton(
-                                      onPressed: () {
-                                        if (_con
-                                                .channel
-                                                ?.shouldShowButton['status'] ==
-                                            'not_subscribed') {
-                                          UtilsHelper.ensureAuth(
-                                            context,
-                                            action: "to subscribe to channel",
-                                            onAuthenticated: () {
-                                              _showPurchaseOptions(
-                                                _con.channel!,
-                                              );
-                                            },
-                                          );
-                                          // _showPurchaseOptions(channel);
-                                        }
-                                      },
-                                      style: ElevatedButton.styleFrom(
-                                        backgroundColor: isDark
-                                            ? Colors.white
-                                            : Colors.black,
-                                        foregroundColor: isDark
-                                            ? Colors.black
-                                            : Colors.white,
-                                        shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            24,
+                                  _con.channel?.shouldShowButton['status'] ==
+                                          'not_subscribed'
+                                      ? ChannelPurchaseButton(
+                                          channel: _con.channel!,
+                                          onPurchaseComplete: () =>
+                                              _con.listenForChannel(
+                                                widget.channel.id,
+                                              ),
+                                        )
+                                      : SizedBox(
+                                          width: double.infinity,
+                                          child: ElevatedButton(
+                                            onPressed: null,
+                                            style: ElevatedButton.styleFrom(
+                                              backgroundColor: isDark
+                                                  ? Colors.white
+                                                  : Colors.black,
+                                              foregroundColor: isDark
+                                                  ? Colors.black
+                                                  : Colors.white,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(24),
+                                              ),
+                                            ),
+                                            child: Text(
+                                              "${_con.channel!.shouldShowButton['message']}",
+                                              style: const TextStyle(
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
                                           ),
-                                        ),
-                                      ),
-                                      child: Text(
-                                        "${_con.channel!.shouldShowButton['message']} ${_con.channel?.subscriptionCurrency ?? 'USD'} ${(_con.channel?.subscriptionPrice ?? 0).toStringAsFixed(2)}",
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                  )
+                                        )
                                 else
                                   SizedBox(
                                     width: double.infinity,
@@ -222,9 +207,8 @@ class _YouTubeStyleChannelScreenState
                                             ? Colors.black
                                             : Colors.white,
                                         shape: RoundedRectangleBorder(
-                                          borderRadius: BorderRadius.circular(
-                                            24,
-                                          ),
+                                          borderRadius:
+                                              BorderRadius.circular(24),
                                         ),
                                       ),
                                       child: const Text(
@@ -272,115 +256,6 @@ class _YouTubeStyleChannelScreenState
               ),
       ),
     );
-  }
-
-  handleWebForm(PaymentResponseWrapper payment) {
-    if (kDebugMode) {
-      print('got_here');
-      print(
-        payment.response?.paymentInitiationResponse?.paymentRedirectUrl ?? '',
-      );
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) => TesePaymentWebView(
-          initialUrl:
-              payment.response?.paymentInitiationResponse?.paymentRedirectUrl ??
-              '',
-          successUrl: '',
-          onPaymentSuccess: () {},
-        ),
-      ),
-    ).then((v) {
-      _con.listenForChannel(widget.channel.id);
-    });
-  }
-
-  handleQRCode(PaymentResponseWrapper payment) {
-    if (kDebugMode) {
-      print('got_here');
-      print(
-        payment.response?.paymentInitiationResponse?.paymentRedirectUrl ?? '',
-      );
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) => TesePaymentQR(
-          paymentData:
-              payment.response?.paymentInitiationResponse?.paymentToken ?? '',
-          amount:
-              '${payment.purchase?.currency ?? ''}${payment.purchase?.amount?.toStringAsFixed(2) ?? '0.00'}',
-        ),
-      ),
-    ).then((v) {
-      _con.listenForChannel(widget.channel.id);
-    });
-  }
-
-  void _showPurchaseOptions(Channel video) async {
-    final PaymentSelection? result =
-        await showModalBottomSheet<PaymentSelection>(
-          context: context,
-          isScrollControlled: true, // Important for the keyboard
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          builder: (context) => const PaymentModal(),
-        );
-
-    if (result != null) {
-      print("Selected: ${result.method}");
-      if (result.ecoCashNumber != null) {
-        print("EcoCash Number: ${result.ecoCashNumber}");
-      }
-
-      Map map = {
-        "wallet": result.method,
-        "amount": video.subscriptionPrice ?? 1,
-        "currency": video.subscriptionCurrency,
-        "paymentDescription": "Channel  subscription payment",
-        "payer": "${currentuser.value.user?.fullname}",
-        "user_id": currentuser.value.user?.id,
-        "channel_id": video.id,
-        "payerMobile": result.ecoCashNumber ?? "",
-      };
-      PaymentResponseWrapper? res = await _con.buyChannel(map);
-
-      if (res != null) {
-        if (result.method.toLowerCase() == 'visa' ||
-            result.method.toLowerCase() == 'mastercard') {
-          Navigator.pushNamed(
-            context,
-            '/VisaMastercardPayment',
-            arguments:
-                res.response?.paymentInitiationResponse?.paymentCode ?? "",
-          ).then((e) {
-            _con.listenForChannel(widget.channel.id);
-          });
-        } else if (result.method.toLowerCase() == 'ecocash') {
-          Navigator.pushNamed(
-            context,
-            '/PaymentWaitingScreen',
-            arguments: result.ecoCashNumber,
-          ).then((e) {
-            _con.listenForChannel(widget.channel.id);
-          });
-        } else if (result.method.toLowerCase() == 'zimswitch') {
-          handleWebForm(res);
-        } else if (result.method.toLowerCase() == 'innbucks') {
-          handleQRCode(res);
-        }
-      } else {
-        CustomMessageHandler().showErrorSnakeBar(
-          context,
-          "Something went wrong.Try again",
-        );
-      }
-
-      // TODO: Trigger your Paynow / Paynow_flutter integration here
-    }
   }
 
   Widget _buildBanner() {

@@ -4,6 +4,7 @@ import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/home/controller/client_controller.dart';
 import 'package:smacredit/src/models/UserModel.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class ClientDashboard extends StatefulWidget {
   const ClientDashboard({super.key});
@@ -63,7 +64,7 @@ class _ClientDashboardState extends StateMVC<ClientDashboard> {
           backgroundColor: Colors.white,
           elevation: 0,
           centerTitle: true,
-          title: Image.asset('assets/images/logo.png', height: 40), //
+          title: Image.asset(AppBrand.logoAsset, height: 40), //
           actions: [
             IconButton(
               icon: const Icon(Icons.person, color: Colors.black87),

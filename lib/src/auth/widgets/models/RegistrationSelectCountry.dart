@@ -260,7 +260,7 @@
 //                   ),
 //                   const SizedBox(height: 24),
 //                   const Text(
-//                     "Join Tese Africa",
+//                     "Join ${AppBrand.appName}",
 //                     style: TextStyle(
 //                       color: Colors.white,
 //                       fontSize: 22,
@@ -439,9 +439,16 @@ import 'package:smacredit/src/auth/widgets/models/terms_widget2.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/repositories/settings_repository.dart';
 import 'package:smacredit/src/widgets/CustomButtons.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class RegistrationSelectCountryWidget extends StatefulWidget {
-  const RegistrationSelectCountryWidget({Key? key}) : super(key: key);
+  // When already known (e.g. coming from AccountTypeScreen's "I am a Creator"
+  // button), skip re-asking creator-vs-supporter in _showUserTypeSelector below —
+  // null means "unknown", which preserves the existing ask-again behavior for
+  // other entry points (e.g. the Google/Apple sign-up continuation flow).
+  final SignUpType? signUpType;
+
+  const RegistrationSelectCountryWidget({Key? key, this.signUpType}) : super(key: key);
 
   @override
   _RegistrationSelectCountryWidgetState createState() =>
@@ -456,7 +463,7 @@ class _RegistrationSelectCountryWidgetState
   bool _isTermsAccepted = false;
 
   // Standardized Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
   final Color primaryDark = const Color(0xFF1A0B2E);
 
   @override
@@ -751,7 +758,7 @@ class _RegistrationSelectCountryWidgetState
     return Column(
       children: [
         Image.asset(
-          'assets/images/logo-light.png',
+          AppBrand.logoLightAsset,
           height: 70,
           errorBuilder: (c, e, s) =>
               Icon(Icons.public_rounded, color: brandGreen, size: 60),
@@ -854,7 +861,21 @@ class _RegistrationSelectCountryWidgetState
             ? () async {
                 WaitingPeriodModel? result = await check_waiting_period();
                 if (result != null) {
-                  _showUserTypeSelector(context, result);
+                  if (widget.signUpType == SignUpType.creator) {
+                    // Already know it's a creator (came from AccountTypeScreen) —
+                    // don't ask creator-vs-supporter again.
+                    waiting_period.value = result;
+                    Navigator.pushNamed(
+                      context,
+                      '/CheckEmail',
+                      arguments: {
+                        'signUpType': SignUpType.creator,
+                        'countryModel': selectedCountry,
+                      },
+                    );
+                  } else {
+                    _showUserTypeSelector(context, result);
+                  }
                 } else {
                   CustomMessageHandler().showErrorSnakeBar(
                     context,
@@ -911,9 +932,9 @@ class _RegistrationSelectCountryWidgetState
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
-                    "Join Tese Africa",
-                    style: TextStyle(
+                  Text(
+                    "Join ${AppBrand.appName}",
+                    style: const TextStyle(
                       color: Colors.white,
                       fontSize: 22,
                       fontWeight: FontWeight.bold,
@@ -943,11 +964,6 @@ class _RegistrationSelectCountryWidgetState
                           'countryModel': selectedCountry,
                         },
                       );
-                      // Navigator.pushNamed(
-                      //   context,
-                      //   '/RegistrationImages',
-                      //   arguments: selectedCountry!,
-                      // );
                     },
                   ),
                   const SizedBox(height: 16),

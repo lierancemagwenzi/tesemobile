@@ -7,6 +7,7 @@ import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:audio_session/audio_session.dart';
 import 'package:collection/collection.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class MyAudioHandler extends BaseAudioHandler with SeekHandler {
   // 1. Initialize the JustAudio Player
@@ -226,7 +227,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
       // 2. Update the Metadata for Lockscreen/Notifications
       final item = MediaItem(
         id: url,
-        album: album ?? "Tese Africa",
+        album: album ?? "${AppBrand.appName}",
         title: title,
         artist: artist ?? "Unknown Artist",
         duration: _player.duration,
@@ -289,7 +290,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
       await _player.pause();
       final item = MediaItem(
         id: url,
-        album: "Tese Africa",
+        album: "${AppBrand.appName}",
         title: title,
         artist: artist ?? "Unknown",
         artUri: artUrl != null ? Uri.parse(artUrl) : null,
@@ -343,9 +344,9 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         mediaItem.add(
           MediaItem(
             id: targetVideo.output ?? "",
-            album: targetVideo.playlist?.title ?? "Tese Africa",
+            album: targetVideo.playlist?.title ?? "${AppBrand.appName}",
             title: targetVideo.title ?? "",
-            artist: targetVideo.artist?.fullname ?? "Tese Artist",
+            artist: targetVideo.artist?.fullname ?? "${AppBrand.appName} Artist",
             artUri: Uri.parse(targetVideo.thumbnailUrl ?? ""),
             duration: _player.duration,
             extras: {
@@ -372,7 +373,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
     final thumb = video.thumbnailUrl;
     return MediaItem(
       id: video.output ?? "",
-      album: video.playlist?.title ?? "Tese Africa",
+      album: video.playlist?.title ?? "${AppBrand.appName}",
       title: video.title ?? "",
       artist: video.artist?.fullname ?? "Unknown Artist",
       artUri: (thumb != null && thumb.isNotEmpty) ? Uri.parse(thumb) : null,
@@ -505,7 +506,7 @@ class MyAudioHandler extends BaseAudioHandler with SeekHandler {
         // Store the MediaItem in the tag for easy retrieval later
         tag: MediaItem(
           id: video.output ?? "",
-          album: "Tese Africa",
+          album: "${AppBrand.appName}",
           title: video.title ?? "",
           artist: "Unknown Artist",
           artUri: Uri.parse(video.thumbnailUrl ?? ""),

@@ -4,13 +4,16 @@ import 'package:smacredit/src/content-creator/events/widgets/create_event.dart';
 import 'package:smacredit/src/content-creator/events/widgets/creator_past_events.dart';
 import 'package:smacredit/src/content-creator/events/widgets/creator_upcoming_events.dart';
 import 'package:smacredit/src/content-creator/events/widgets/live_events.dart';
+import 'package:smacredit/src/content-creator/earnings/widgets/paystack_earnings_screen.dart';
 import 'package:smacredit/src/content-creator/widgets/channels_widget.dart';
 import 'package:smacredit/src/content-creator/widgets/uploadProgress.dart';
 import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/home/widgets/dashboard.dart';
 import 'package:smacredit/src/payments/widgets/payments_widget.dart';
 import 'package:smacredit/src/profile/widgets/profile.dart';
+import 'package:smacredit/src/account-management/widgets/account_management_screen.dart';
 import 'package:smacredit/src/auth/controller/LoginController.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 
 class TeseDrawer extends StatelessWidget {
@@ -121,23 +124,27 @@ class TeseDrawer extends StatelessWidget {
                     currentuser.value.user?.status ?? '',
                   ),
 
-                _buildDrawerItem(
-                  context,
-                  icon: LucideIcons.layoutDashboard,
-                  title: "Dashboard",
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (context) => Dashboard(
-                          onProfileTap: () {
-                            Navigator.pop(context);
-                          },
+                // Tese-only: "Dashboard" here is the SmatPay-era creator overview screen
+                // (payment-link stats, wallet shortcut) — not a concept Strima's simpler
+                // Paystack-only flow has a use for.
+                if (!AppBrand.isStrima)
+                  _buildDrawerItem(
+                    context,
+                    icon: LucideIcons.layoutDashboard,
+                    title: "Dashboard",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (context) => Dashboard(
+                            onProfileTap: () {
+                              Navigator.pop(context);
+                            },
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
                 _buildDrawerItem(
                   context,
                   icon: LucideIcons.playCircle,
@@ -190,23 +197,47 @@ class TeseDrawer extends StatelessWidget {
                   },
                 ),
 
-                _buildDrawerItem(
-                  context,
-                  icon: LucideIcons.creditCard,
-                  title: "Payment Links",
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute<void>(
-                        builder: (context) => PaymentsScreen(
-                          onPop: () {
-                            Navigator.pop(context);
-                          },
+                // Tese-only: shareable payment links + payouts, a SmatPay-based
+                // monetization concept that has no equivalent in Strima's model.
+                if (!AppBrand.isStrima)
+                  _buildDrawerItem(
+                    context,
+                    icon: LucideIcons.creditCard,
+                    title: "Payment Links",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (context) => PaymentsScreen(
+                            onPop: () {
+                              Navigator.pop(context);
+                            },
+                          ),
                         ),
-                      ),
-                    );
-                  },
-                ),
+                      );
+                    },
+                  ),
+
+                // Strima-only: direct in-app Paystack sales earnings, the Strima equivalent of
+                // Tese's Payment Links above.
+                if (AppBrand.isStrima)
+                  _buildDrawerItem(
+                    context,
+                    icon: LucideIcons.trendingUp,
+                    title: "Earnings",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (context) => PaystackEarningsScreen(
+                            onPop: () {
+                              Navigator.pop(context);
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
 
                 _buildDrawerItem(
                   context,
@@ -263,27 +294,42 @@ class TeseDrawer extends StatelessWidget {
                 //   title: "Payment Links",
                 //   onTap: () {},
                 // ),
-                const Divider(),
-                _buildDrawerSection(context, "Account"),
                 _buildDrawerItem(
                   context,
-                  icon: LucideIcons.user,
-                  title: "Personal Details",
+                  icon: LucideIcons.users,
+                  title: "Team Members",
                   onTap: () {
                     Navigator.push(
                       context,
                       MaterialPageRoute<void>(
-                        builder: (context) => ProfileScreen(
-                          onPop: () {
-                            Navigator.pop(context);
-                          },
-                        ),
+                        builder: (context) => const AccountManagementScreen(),
                       ),
                     );
-
-                    // Navigate to PersonalDetailsScreen
                   },
                 ),
+
+                // Tese-only, same reasoning as Dashboard/Payment Links above.
+                if (!AppBrand.isStrima) ...[
+                  const Divider(),
+                  _buildDrawerSection(context, "Account"),
+                  _buildDrawerItem(
+                    context,
+                    icon: LucideIcons.user,
+                    title: "Personal Details",
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute<void>(
+                          builder: (context) => ProfileScreen(
+                            onPop: () {
+                              Navigator.pop(context);
+                            },
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
                 // _buildDrawerItem(
                 //   context,
                 //   icon: Icons.settings_outlined,
@@ -298,13 +344,6 @@ class TeseDrawer extends StatelessWidget {
                 //   title: "Subscription & VOD",
                 //   onTap: () {},
                 // ),
-                const Divider(),
-                _buildDrawerItem(
-                  context,
-                  icon: LucideIcons.helpCircle,
-                  title: "Help & Support",
-                  onTap: () {},
-                ),
               ],
             ),
           ),

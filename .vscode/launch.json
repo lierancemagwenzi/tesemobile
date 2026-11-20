@@ -12,6 +12,52 @@
             "flutterMode": "release"
         },
         {
+            "name": "Tese",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main_tese.dart",
+            "args": ["--flavor", "tese"]
+        },
+        {
+            "name": "Tese (profile mode)",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main_tese.dart",
+            "args": ["--flavor", "tese"],
+            "flutterMode": "profile"
+        },
+        {
+            "name": "Tese (release mode)",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main_tese.dart",
+            "args": ["--flavor", "tese"],
+            "flutterMode": "release"
+        },
+        {
+            "name": "Strima",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main_strima.dart",
+            "args": ["--flavor", "strima"]
+        },
+        {
+            "name": "Strima (profile mode)",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main_strima.dart",
+            "args": ["--flavor", "strima"],
+            "flutterMode": "profile"
+        },
+        {
+            "name": "Strima (release mode)",
+            "type": "dart",
+            "request": "launch",
+            "program": "lib/main_strima.dart",
+            "args": ["--flavor", "strima"],
+            "flutterMode": "release"
+        },
+        {
             "name": "strima_app",
             "request": "launch",
             "type": "dart"

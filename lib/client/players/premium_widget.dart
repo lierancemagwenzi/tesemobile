@@ -8,7 +8,8 @@ class TesePremiumPaywall extends StatelessWidget {
   final String price;
   final String currency;
   final String reason;
-  final VoidCallback onPurchase;
+  final bool isAudio;
+  final Widget purchaseButton;
   final VoidCallback onExit;
 
   final VoidCallback watchTrailer;
@@ -21,16 +22,35 @@ class TesePremiumPaywall extends StatelessWidget {
     required this.videoTitle,
     required this.price,
     required this.currency,
-    required this.onPurchase,
+    required this.purchaseButton,
     required this.onExit,
     required this.watchTrailer,
     required this.hasTrailer,
     required this.reason,
+    this.isAudio = false,
   });
 
   // Tese Africa Branding Colors
   static const Color teseGreen = Color(0xFF1B5E20);
   static const Color teseGold = Color(0xFFFFD700);
+
+  String _reasonLabel() {
+    switch (reason) {
+      case 'LOCKED_PREMIUM_VIDEO':
+        return isAudio ? 'Locked Premium Music' : 'Locked Premium Video';
+      case 'LOCKED_CHANNEL_SUBSCRIPTION_REQUIRED':
+        return 'Channel Subscription Required';
+      case 'LOCKED_PLAYLIST_PURCHASE_REQUIRED':
+        return 'Playlist Purchase Required';
+      default:
+        return reason
+            .toLowerCase()
+            .replaceAll('_', ' ')
+            .split(' ')
+            .map((w) => w.isEmpty ? '' : '${w[0].toUpperCase()}${w.substring(1)}')
+            .join(' ');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,34 +139,13 @@ class TesePremiumPaywall extends StatelessWidget {
                   ),
                   const SizedBox(height: 12),
                   Text(
-                    reason.replaceAll("_", " "),
+                    _reasonLabel(),
                     style: TextStyle(color: Colors.white70, fontSize: 13),
                   ),
                   const SizedBox(height: 50),
 
                   // Purchase Button
-                  SizedBox(
-                    width: double.infinity,
-                    height: 55,
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: teseGreen,
-                        foregroundColor: Colors.white,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(15),
-                        ),
-                        elevation: 0,
-                      ),
-                      onPressed: onPurchase,
-                      child: Text(
-                        getPurchaseButtonText(reason),
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  ),
+                  purchaseButton,
 
                   if (hasTrailer) ...[
                     const Divider(height: 10),
@@ -178,23 +177,4 @@ class TesePremiumPaywall extends StatelessWidget {
     );
   }
 
-  String getPurchaseButtonText(String? accessReason) {
-    switch (accessReason) {
-      case 'LOCKED_PREMIUM_VIDEO':
-        return "Purchase Video";
-
-      case 'LOCKED_CHANNEL_SUBSCRIPTION_REQUIRED':
-        return "Subscribe to Channel";
-
-      case 'LOCKED_PLAYLIST_PURCHASE_REQUIRED':
-        return "Subscribe to Playlist";
-
-      case 'LOCKED_RESTRICTED':
-      case 'LOCKED_UNKNOWN':
-        return "Access Restricted";
-
-      default:
-        return "Get Access";
-    }
-  }
 }

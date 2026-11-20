@@ -3,7 +3,6 @@ import 'dart:io';
 import 'package:firebase_auth/firebase_auth.dart' hide User;
 import 'package:flutter_liveness_detection_randomized_plugin/index.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:smacredit/src/auth/models/country_model.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:http/http.dart' as http;
 import 'package:mime/mime.dart';
@@ -35,6 +34,7 @@ import 'package:smacredit/src/payments/models/currencyModel.dart';
 import 'package:smacredit/src/payments/repository/payments_repository.dart';
 import 'package:smacredit/src/profile/models/account_info.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 import '../../helpers/Message.dart';
 
 import '../repository/login_repository.dart';
@@ -42,8 +42,7 @@ import '../repository/login_repository.dart';
 class LoginController extends ControllerMVC {
   late GlobalKey<ScaffoldState> scaffoldKey;
   bool loading = false;
-  static const String _webClientId =
-      '861792777675-h57k0qrh9j0qlm3nkj56p4v948q7kh7h.apps.googleusercontent.com';
+  static String get _webClientId => AppBrand.googleWebClientId;
   // Define your scopes in a list
   final List<String> _scopes = ['email', 'profile'];
   TermsResponse? termsResponse;
@@ -108,7 +107,6 @@ class LoginController extends ControllerMVC {
           idToken,
           firstName: names['firstName'] as String,
           lastName: names['lastName'] as String,
-          countryId: names['countryId'] as int?,
         );
 
         if (registeredUser != null) {
@@ -203,7 +201,6 @@ class LoginController extends ControllerMVC {
           identityToken,
           firstName: names['firstName'] as String,
           lastName: names['lastName'] as String,
-          countryId: names['countryId'] as int?,
         );
 
         if (registeredUser != null) {
@@ -245,17 +242,14 @@ class LoginController extends ControllerMVC {
     Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed('/Dashboard');
   }
 
-  /// Shows a dialog asking the user for their first name, last name, and country.
-  /// Returns a map with 'firstName', 'lastName', and 'countryId', or null if cancelled.
+  /// Shows a dialog asking the user for their first name and last name.
+  /// Country is resolved server-side from the request instead of being
+  /// picked here. Returns a map with 'firstName' and 'lastName', or null
+  /// if cancelled.
   Future<Map<String, dynamic>?> _showNameDialog(BuildContext context) async {
     final firstNameController = TextEditingController();
     final lastNameController = TextEditingController();
     final formKey = GlobalKey<FormState>();
-
-    // Load countries before showing the dialog
-    final List<CountryModel> countries = await get_countries();
-
-    if (!context.mounted) return null;
 
     return showDialog<Map<String, dynamic>>(
       context: context,
@@ -264,7 +258,6 @@ class LoginController extends ControllerMVC {
         formKey: formKey,
         firstNameController: firstNameController,
         lastNameController: lastNameController,
-        countries: countries,
       ),
     );
   }
@@ -310,6 +303,18 @@ class LoginController extends ControllerMVC {
       loading = false;
     });
   return terms;
+  }
+
+  Future<bool> convertToCreator(Map<String, dynamic> body) async {
+    setState(() => loading = true);
+    final success = await convert_to_creator(body);
+    setState(() => loading = false);
+    if (success) {
+      currentuser.value = currentuser.value.copyWith(
+        user: currentuser.value.user?.copyWith(userType: 'creator', status: 'pending'),
+      );
+    }
+    return success;
   }
 
   void getClientAccountInfo() {
@@ -441,16 +446,32 @@ class LoginController extends ControllerMVC {
     LoginappUser(map).then((value) async {
       if (value != null) {
         if (value.userModel != null) {
-          // Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed('/Dashboard',arguments: value.userModel);
-
-          Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed(
-            '/OTP',
-            arguments: {'user': value.userModel, 'action': 'login'},
-          );
-          // currentuser.value=value.userModel!;
-          //
-          // currentuser.notifyListeners();
-          // Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed('/Dashboard');
+          if (value.requiresOtp) {
+            // Only creators (or a client whose channel isn't verified yet)
+            // reach here — everyone else skips straight to the dashboard below.
+            Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed(
+              '/OTP',
+              arguments: {
+                'user': value.userModel,
+                'action': 'login',
+                'identifier': map['identifier'],
+              },
+            );
+          } else {
+            currentuser.value = value.userModel!;
+            try {
+              await FirebaseAuth.instance.signInWithCustomToken(
+                currentuser.value.user?.fireBaseToken ?? "",
+              );
+            } catch (e) {
+              debugPrint("Firebase sync failed: $e");
+            }
+            // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+            currentuser.notifyListeners();
+            Navigator.of(
+              scaffoldKey.currentContext!,
+            ).pushReplacementNamed('/Dashboard');
+          }
         } else {
           setState(() {
             loading = false;
@@ -480,27 +501,39 @@ class LoginController extends ControllerMVC {
     setState(() {
       loading = true;
     });
-    registerUser(map).then((value) async {
-      print(value);
-      if (value != null) {
-        setState(() {
-          loading = false;
+    registerUser(map)
+        .then((value) async {
+          print(value);
+          if (value != null) {
+            setState(() {
+              loading = false;
+            });
+            Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed(
+              '/ClientLogin',
+              arguments:
+                  "Registered successfully.Please login with your credentials",
+            );
+          } else {
+            setState(() {
+              loading = false;
+            });
+            CustomMessageHandler().showErrorSnakeBar(
+              scaffoldKey.currentContext!,
+              "Something went wrong.Try again",
+            );
+          }
+        })
+        .catchError((e) {
+          setState(() {
+            loading = false;
+          });
+          CustomMessageHandler().showErrorSnakeBar(
+            scaffoldKey.currentContext!,
+            e is RegistrationRejectedException
+                ? e.message
+                : "Something went wrong.Try again",
+          );
         });
-        Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed(
-          '/ClientLogin',
-          arguments:
-              "Registered successfully.Please login with your credentials",
-        );
-      } else {
-        setState(() {
-          loading = false;
-        });
-        CustomMessageHandler().showErrorSnakeBar(
-          scaffoldKey.currentContext!,
-          "Something went wrong.Try again",
-        );
-      }
-    });
   }
 
   void registerTheClient(Map map) {
@@ -690,6 +723,39 @@ class LoginController extends ControllerMVC {
     });
   }
 
+  // v2: identifier (email or phone) forgot-password, mirrors sendForgotPassword but hits
+  // forgotPasswordV2 — everything downstream (the /OTP screen, verifyOtp, resetPassword) is
+  // already channel-agnostic (keys off req.user.id + otp_channel on the backend), so it's reused
+  // unchanged for both the v1 and v2 forgot-password entry points.
+  void sendForgotPasswordV2(Map map, {String action = 'resetPassword'}) {
+    setState(() {
+      loading = true;
+    });
+    forgotPasswordV2(map).then((value) async {
+      if (value != null) {
+        Navigator.of(scaffoldKey.currentContext!).pushReplacementNamed(
+          '/OTP',
+          arguments: {
+            'user': value,
+            'action': action,
+            'identifier': map['identifier'],
+          },
+        );
+        setState(() {
+          loading = false;
+        });
+      } else {
+        setState(() {
+          loading = false;
+        });
+        CustomMessageHandler().showErrorSnakeBar(
+          scaffoldKey.currentContext!,
+          "Failed to verify user.Try again",
+        );
+      }
+    });
+  }
+
   void resendOTP(Map map, String token) {
     setState(() {
       loading = true;
@@ -824,65 +890,74 @@ class LoginController extends ControllerMVC {
   }
 
   uploadIDFront(File files, File idBack) async {
-    setState(() {
-      loading = true;
-    });
-    var postUri = Uri.parse(
-      "${GlobalConfiguration().getValue('api_base_url')}/registration/selfie-upload",
-    );
-    http.MultipartRequest request = new http.MultipartRequest("POST", postUri);
-    // request.fields['document_id'] = id.toString();
-    // request.fields['user_id'] = currentuser.value.id.toString();
-    var files2 = [];
-    request.fields['extension'] = files.path.split('.').last;
-    File element = files;
-    final mimeType = lookupMimeType(element.path); // 'image/jpeg'
-    print(mimeType);
-    http.MultipartFile multipartFile = await http.MultipartFile.fromPath(
-      'selfieImage',
-      element.path,
-      // contentType: MediaType.parse(mimeType!),
-    );
-    request.files.add(multipartFile);
-
-    request.fields['uploads'] = jsonEncode(files2);
-
-    Future<http.StreamedResponse> responseFuture = request.send();
-    http.StreamedResponse response = await responseFuture.timeout(
-      Duration(seconds: 60),
-      onTimeout: () {
-        // This block is executed if the timeout occurs
-        throw TimeoutException('Request timed out after  seconds.');
-      },
-    );
-    var responseB = await http.Response.fromStream(response);
-
-    print(responseB.body);
-    if (response.statusCode == 200) {
+    try {
       setState(() {
-        loading = false;
+        loading = true;
       });
-
-      UploadIdModel uploadIdModel = UploadIdModel.fromJson(
-        jsonDecode(responseB.body),
+      var postUri = Uri.parse(
+        "${GlobalConfiguration().getValue(
+            'api_base_url')}/registration/selfie-upload",
       );
-      idFront = uploadIdModel;
-
-      uploadIDBack(idBack);
-      // Navigator.pop(scaffoldKey.currentContext!,'Document uploaded!');
-    } else {
-      setState(() {
-        loading = false;
-      });
-      CustomMessageHandler().showErrorSnakeBar(
-        scaffoldKey.currentContext!,
-        "Something went wrong with the upload.Try again",
+      http.MultipartRequest request = new http.MultipartRequest(
+          "POST", postUri);
+      // request.fields['document_id'] = id.toString();
+      // request.fields['user_id'] = currentuser.value.id.toString();
+      var files2 = [];
+      request.fields['extension'] = files.path
+          .split('.')
+          .last;
+      File element = files;
+      final mimeType = lookupMimeType(element.path); // 'image/jpeg'
+      print(mimeType);
+      http.MultipartFile multipartFile = await http.MultipartFile.fromPath(
+        'selfieImage',
+        element.path,
+        // contentType: MediaType.parse(mimeType!),
       );
+      request.files.add(multipartFile);
+
+      request.fields['uploads'] = jsonEncode(files2);
+
+      Future<http.StreamedResponse> responseFuture = request.send();
+      http.StreamedResponse response = await responseFuture.timeout(
+        Duration(seconds: 300),
+        onTimeout: () {
+          // This block is executed if the timeout occurs
+          throw TimeoutException('Request timed out after  seconds.');
+        },
+      );
+      var responseB = await http.Response.fromStream(response);
+
+      print(responseB.body);
+      if (response.statusCode == 200) {
+        setState(() {
+          loading = false;
+        });
+
+        UploadIdModel uploadIdModel = UploadIdModel.fromJson(
+          jsonDecode(responseB.body),
+        );
+        idFront = uploadIdModel;
+print("about to upload the back");
+        uploadIDBack(idBack);
+        // Navigator.pop(scaffoldKey.currentContext!,'Document uploaded!');
+      } else {
+        setState(() {
+          loading = false;
+        });
+        CustomMessageHandler().showErrorSnakeBar(
+          scaffoldKey.currentContext!,
+          "Something went wrong with the upload.Try again",
+        );
+      }
+      print(response.statusCode);
+    }catch(e){
+      print(e);
     }
-    print(response.statusCode);
   }
 
   uploadIDBack(File files) async {
+    print("uploading the back");
     setState(() {
       loading = true;
     });
@@ -908,7 +983,7 @@ class LoginController extends ControllerMVC {
 
     Future<http.StreamedResponse> responseFuture = request.send();
     http.StreamedResponse response = await responseFuture.timeout(
-      Duration(seconds: 60),
+      Duration(seconds: 600),
       onTimeout: () {
         // This block is executed if the timeout occurs
         throw TimeoutException('Request timed out after  seconds.');
@@ -962,34 +1037,23 @@ class LoginController extends ControllerMVC {
   }
 }
 
-/// Stateful dialog widget so the country dropdown can update independently.
-class _AppleRegistrationDialog extends StatefulWidget {
+class _AppleRegistrationDialog extends StatelessWidget {
   final GlobalKey<FormState> formKey;
   final TextEditingController firstNameController;
   final TextEditingController lastNameController;
-  final List<CountryModel> countries;
 
   const _AppleRegistrationDialog({
     required this.formKey,
     required this.firstNameController,
     required this.lastNameController,
-    required this.countries,
   });
-
-  @override
-  State<_AppleRegistrationDialog> createState() =>
-      _AppleRegistrationDialogState();
-}
-
-class _AppleRegistrationDialogState extends State<_AppleRegistrationDialog> {
-  CountryModel? _selectedCountry;
 
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Complete your profile'),
       content: Form(
-        key: widget.formKey,
+        key: formKey,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1000,7 +1064,7 @@ class _AppleRegistrationDialogState extends State<_AppleRegistrationDialog> {
               ),
               const SizedBox(height: 16),
               TextFormField(
-                controller: widget.firstNameController,
+                controller: firstNameController,
                 decoration: const InputDecoration(labelText: 'First Name'),
                 textCapitalization: TextCapitalization.words,
                 validator: (v) =>
@@ -1008,27 +1072,11 @@ class _AppleRegistrationDialogState extends State<_AppleRegistrationDialog> {
               ),
               const SizedBox(height: 8),
               TextFormField(
-                controller: widget.lastNameController,
+                controller: lastNameController,
                 decoration: const InputDecoration(labelText: 'Last Name'),
                 textCapitalization: TextCapitalization.words,
                 validator: (v) =>
                     (v == null || v.trim().isEmpty) ? 'Required' : null,
-              ),
-              const SizedBox(height: 8),
-              DropdownButtonFormField<CountryModel>(
-                value: _selectedCountry,
-                decoration: const InputDecoration(labelText: 'Country'),
-                isExpanded: true,
-                items: widget.countries
-                    .map(
-                      (c) => DropdownMenuItem(
-                        value: c,
-                        child: Text('${c.flag}  ${c.name}'),
-                      ),
-                    )
-                    .toList(),
-                onChanged: (v) => setState(() => _selectedCountry = v),
-                validator: (v) => v == null ? 'Required' : null,
               ),
             ],
           ),
@@ -1041,11 +1089,10 @@ class _AppleRegistrationDialogState extends State<_AppleRegistrationDialog> {
         ),
         TextButton(
           onPressed: () {
-            if (widget.formKey.currentState!.validate()) {
+            if (formKey.currentState!.validate()) {
               Navigator.of(context).pop({
-                'firstName': widget.firstNameController.text.trim(),
-                'lastName': widget.lastNameController.text.trim(),
-                'countryId': _selectedCountry?.id,
+                'firstName': firstNameController.text.trim(),
+                'lastName': lastNameController.text.trim(),
               });
             }
           },

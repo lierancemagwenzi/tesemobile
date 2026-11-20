@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:mvc_pattern/mvc_pattern.dart';
@@ -6,17 +5,11 @@ import 'package:shimmer/shimmer.dart';
 import 'package:smacredit/client/channels/empty_widget.dart';
 import 'package:smacredit/client/controller/client_user_controller.dart';
 import 'package:smacredit/client/models/media_response.dart';
-import 'package:smacredit/client/payments/models/payment.dart';
-import 'package:smacredit/client/payments/models/payment_response.dart';
-import 'package:smacredit/client/payments/widgets/payment_form.dart';
-import 'package:smacredit/client/payments/widgets/payment_widget.dart';
-import 'package:smacredit/client/payments/widgets/qr_code_payment.dart';
+import 'package:smacredit/client/payments/widgets/playlist_purchase_button.dart';
 import 'package:smacredit/main.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
-import 'package:smacredit/src/helpers/Message.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/theme/app_theme.dart';
-import 'package:smacredit/src/utils/xhelper.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
 
 class PlayListVideosWidget extends StatefulWidget {
@@ -44,9 +37,8 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
   @override
   void initState() {
     super.initState();
-    _con.listenForPlaylist(widget.playlist.id);
+    _con.listenForPlaylist(widget.playlist.id,loadChannel: true);
     _con.listenForPlaylistVideos(widget.playlist.id);
-    _con.listenForChannel(widget.playlist.channelId ?? 0);
   }
 
   @override
@@ -71,9 +63,21 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
             },
             child: Icon(Icons.arrow_back, color: textColor),
           ),
-          title: Text(
-            '${widget.playlist.title ?? ''} ${_con.playlist?.isAlbum == true ? 'Album' : 'Playlist'}',
-            style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (widget.playlist.isTeseOriginal == true) ...[
+                const Icon(Icons.stars_rounded, color: Colors.orange, size: 18),
+                const SizedBox(width: 6),
+              ],
+              Flexible(
+                child: Text(
+                  '${widget.playlist.title ?? ''} ${_con.playlist?.isAlbum == true ? 'Album' : 'Playlist'}',
+                  style: TextStyle(color: textColor, fontWeight: FontWeight.bold),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
           ),
           actions: [
             // Icon(Icons.share, color: textColor),
@@ -189,44 +193,6 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
     );
   }
 
-  Widget _buildSubscribeButton() {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          colors: _con.playlist?.shouldShowButton['positive'] == true
-              ? [const Color.fromRGBO(76, 175, 80, 1), Colors.green]
-              : [Color(0xFFFF416C), Color(0xFFFF4B2B)],
-        ),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: ElevatedButton(
-        onPressed: () {
-          if (_con.playlist?.shouldShowButton['status'] == 'not_subscribed') {
-            UtilsHelper.ensureAuth(
-              context,
-              action: "to subscribe to playlist",
-              onAuthenticated: () {
-                _showPurchaseOptions(_con.playlist!);
-              },
-            );
-            // _showPurchaseOptions(channel);
-          }
-        },
-        style: ElevatedButton.styleFrom(
-          backgroundColor: Colors.transparent,
-          shadowColor: Colors.transparent,
-          padding: const EdgeInsets.symmetric(horizontal: 20),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-          ),
-        ),
-        child: Text(
-          _con.playlist?.shouldShowButton['message'],
-          style: TextStyle(color: Colors.white),
-        ),
-      ),
-    );
-  }
 
   Widget _buildMetadataSection(bool isDark) {
     final Color textColor = isDark ? Colors.white : Colors.black;
@@ -234,10 +200,8 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
 
     // Dummy Data - Replace with your _con variables
     String playlistTitle = _con.playlist?.title ?? "Playlist title";
-    String creatorName = "${_con.channel?.name}";
+    String creatorName = _con.channel?.creator?.fullname??'';
     String description = _con.playlist?.description ?? "";
-    const bool isSubscribed = false; // Toggle this to see button state change
-
     return Padding(
       padding: const EdgeInsets.all(20.0),
       child: Column(
@@ -270,7 +234,7 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
           Row(
             children: [
               _buildNetworkImage(
-                _con.playlist?.thumbnailUrl ?? "",
+                _con.channel?.creator?.selfie ?? "",
                 height: 45,
                 width: 45,
                 isCircle: true,
@@ -285,10 +249,10 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
                       text: creatorName,
                       style: const TextStyle(fontWeight: FontWeight.bold),
                     ),
-                    TextSpan(
-                      text: " • ${_con.playlist?.videoCount ?? 0} videos",
-                      style: TextStyle(color: subTextColor),
-                    ),
+                    // TextSpan(
+                    //   text: " • ${_con.playlist?.videoCount ?? 0} videos",
+                    //   style: TextStyle(color: subTextColor),
+                    // ),
                   ],
                 ),
               ),
@@ -305,46 +269,15 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
           ),
           const SizedBox(height: 20),
 
-          // 5. Subscription Button
-          SizedBox(
-            width: double.infinity,
-            height: 48,
-            child: ElevatedButton(
-              onPressed: () {
-                if (_con.playlist?.shouldShowButton['status'] ==
-                    'not_subscribed') {
-                  UtilsHelper.ensureAuth(
-                    context,
-                    action: "to subscribe to playlist",
-                    onAuthenticated: () {
-                      _showPurchaseOptions(_con.playlist!);
-                    },
-                  );
-                  // _showPurchaseOptions(channel);
-                }
+          // 5. Purchase Button
+          if (_con.playlist?.shouldShowButton['status'] == 'not_subscribed')
+            PlaylistPurchaseButton(
+              playlist: _con.playlist!,
+              onPurchaseComplete: () {
+                _con.listenForPlaylist(widget.playlist.id);
+                _con.listenForPlaylistVideos(widget.playlist.id);
               },
-              style: ElevatedButton.styleFrom(
-                backgroundColor: isSubscribed
-                    ? Colors.transparent
-                    : const Color(0xFF00D285),
-                foregroundColor: isSubscribed ? textColor : Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(25),
-                  side: isSubscribed
-                      ? BorderSide(color: subTextColor.withOpacity(0.5))
-                      : BorderSide.none,
-                ),
-              ),
-              child: Text(
-                _con.playlist?.shouldShowButton['message'].toUpperCase(),
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  letterSpacing: 0.5,
-                ),
-              ),
             ),
-          ),
         ],
       ),
     );
@@ -379,6 +312,40 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
                 ),
                 isDark: isDark,
               ),
+              // Tese Original badge — top left
+              if (widget.playlist.isTeseOriginal == true)
+                Positioned(
+                  top: 12,
+                  left: 12,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 10, vertical: 5),
+                    decoration: BoxDecoration(
+                      color: Colors.black87,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                          color: Colors.orange.withOpacity(0.6), width: 1),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(Icons.stars_rounded,
+                            color: Colors.orange, size: 14),
+                        SizedBox(width: 5),
+                        Text(
+                          'TESE ORIGINAL',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 10,
+                            fontWeight: FontWeight.bold,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              // Video count — bottom left
               Positioned(
                 bottom: 15,
                 left: 15,
@@ -482,6 +449,8 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
     bool isDark,
     Video video,
   ) {
+    final bool isFreePreview = video.isFreePreview == true;
+    final bool locked = !hasAccess(video);
     return InkWell(
       onTap: () {
         Navigator.pushNamed(
@@ -496,12 +465,72 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             // Video Thumbnail
-            _buildNetworkImage(
-              video.thumbnailUrl ?? "",
-              width: 90,
-              height: 90,
-              borderRadius: BorderRadius.circular(15),
-              isDark: isDark,
+            Stack(
+              children: [
+                _buildNetworkImage(
+                  video.thumbnailUrl ?? "",
+                  width: 90,
+                  height: 90,
+                  borderRadius: BorderRadius.circular(15),
+                  isDark: isDark,
+                ),
+                if (isFreePreview)
+                  Positioned(
+                    bottom: 4,
+                    left: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF00D285),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Text(
+                        'FREE',
+                        style: TextStyle(
+                          color: Colors.black,
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          letterSpacing: 0.5,
+                        ),
+                      ),
+                    ),
+                  )
+                else if (locked)
+                  Positioned(
+                    bottom: 4,
+                    left: 4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black87,
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.lock_rounded,
+                              color: Color(0xFFFFD700), size: 9),
+                          SizedBox(width: 2),
+                          Text(
+                            'PAID',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontSize: 9,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: 0.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
             ),
             const SizedBox(width: 15),
             // Video Details
@@ -584,24 +613,26 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
                     vertical: 8,
                   ),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF00D285), // Tese Green
+                    color: locked
+                        ? Colors.white.withOpacity(isDark ? 0.12 : 0.08)
+                        : const Color(0xFF00D285), // Tese Green
                     borderRadius: BorderRadius.circular(10),
                   ),
                   child: Row(
                     children: [
-                      // if (video.hasAccess == true)
-                      //   Icon(Icons.lock_open, color: Colors.white)
-                      // else
-                      //   Icon(Icons.lock, color: Color(0xFFFFD700)),
                       Text(
-                        'Play',
+                        locked ? 'Locked' : 'Play',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: locked ? subTextColor : Colors.white,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      Icon(Icons.play_arrow, color: Colors.white, size: 16),
+                      Icon(
+                        locked ? Icons.lock_rounded : Icons.play_arrow,
+                        color: locked ? subTextColor : Colors.white,
+                        size: 16,
+                      ),
                     ],
                   ),
                 ),
@@ -686,6 +717,8 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
   }
 
   bool hasAccess(Video video) {
+    // Free-preview videos are always watchable, regardless of purchase/subscription state.
+    if (video.isFreePreview == true) return true;
     if (video.accessType?.toLowerCase() == 'paid') {
       if (_con.channel?.subscriptionEnabled == true &&
           _con.channel?.hasPurchased == 1) {
@@ -700,131 +733,6 @@ class _PlayListVideosWidgetState extends StateMVC<PlayListVideosWidget> {
     return true;
   }
 
-  handleWebForm(PaymentResponseWrapper payment) {
-    if (kDebugMode) {
-      print('got_here');
-      print(
-        payment.response?.paymentInitiationResponse?.paymentRedirectUrl ?? '',
-      );
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) => TesePaymentWebView(
-          initialUrl:
-              payment.response?.paymentInitiationResponse?.paymentRedirectUrl ??
-              '',
-          successUrl: '',
-          onPaymentSuccess: () {},
-        ),
-      ),
-    ).then((v) {
-      _con.listenForPlaylist(widget.playlist.id);
-      _con.listenForPlaylistVideos(widget.playlist.id);
-      if (widget.hideMedia == true) {
-        Navigator.pop(context);
-      }
-    });
-  }
-
-  handleQRCode(PaymentResponseWrapper payment) {
-    if (kDebugMode) {
-      print('got_here');
-      print(
-        payment.response?.paymentInitiationResponse?.paymentRedirectUrl ?? '',
-      );
-    }
-    Navigator.push(
-      context,
-      MaterialPageRoute<void>(
-        builder: (context) => TesePaymentQR(
-          paymentData:
-              payment.response?.paymentInitiationResponse?.paymentToken ?? '',
-          amount:
-              '${payment.purchase?.currency ?? ''}${payment.purchase?.amount?.toStringAsFixed(2) ?? '0.00'}',
-        ),
-      ),
-    ).then((v) {
-      _con.listenForPlaylist(widget.playlist.id);
-      _con.listenForPlaylistVideos(widget.playlist.id);
-      if (widget.hideMedia == true) {
-        Navigator.pop(context);
-      }
-    });
-  }
-
-  void _showPurchaseOptions(Playlist video) async {
-    final PaymentSelection? result =
-        await showModalBottomSheet<PaymentSelection>(
-          context: context,
-          isScrollControlled: true, // Important for the keyboard
-          shape: const RoundedRectangleBorder(
-            borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
-          ),
-          builder: (context) => const PaymentModal(),
-        );
-
-    if (result != null) {
-      if (kDebugMode) {
-        print("Selected: ${result.method}");
-      }
-      if (result.ecoCashNumber != null) {
-        if (kDebugMode) {
-          print("EcoCash Number: ${result.ecoCashNumber}");
-        }
-      }
-
-      Map map = {
-        "wallet": result.method,
-        "amount": video.price ?? 1,
-        "currency": video.currency,
-        "paymentDescription": "Playlist subscription payment",
-        "payer": "${currentuser.value.user?.fullname}",
-        "user_id": currentuser.value.user?.id,
-        "playlist_id": video.id,
-        "payerMobile": result.ecoCashNumber ?? "",
-      };
-      PaymentResponseWrapper? res = await _con.buyPlaylist(map);
-
-      if (res != null) {
-        if (result.method.toLowerCase() == 'visa' ||
-            result.method.toLowerCase() == 'mastercard') {
-          Navigator.pushNamed(
-            context,
-            '/VisaMastercardPayment',
-            arguments:
-                res.response?.paymentInitiationResponse?.paymentCode ?? "",
-          ).then((e) {
-            _con.listenForPlaylist(widget.playlist.id);
-            _con.listenForPlaylistVideos(widget.playlist.id);
-          });
-        } else if (result.method.toLowerCase() == 'ecocash') {
-          Navigator.pushNamed(
-            context,
-            '/PaymentWaitingScreen',
-            arguments: result.ecoCashNumber,
-          ).then((e) {
-            _con.listenForPlaylist(widget.playlist.id);
-            _con.listenForPlaylistVideos(widget.playlist.id);
-            if (widget.hideMedia == true) {
-              Navigator.pop(context);
-            }
-          });
-        } else if (result.method.toLowerCase() == 'zimswitch') {
-          handleWebForm(res);
-        } else if (result.method.toLowerCase() == 'innbucks') {
-          handleQRCode(res);
-        }
-      } else {
-        CustomMessageHandler().showErrorSnakeBar(
-          context,
-          "Something went wrong.Try again",
-        );
-      }
-
-      // TODO: Trigger your Paynow / Paynow_flutter integration here
-    }
-  }
 
   // REUSABLE IMAGE HELPER (SHIMMER + ERROR)
   Widget _buildNetworkImage(

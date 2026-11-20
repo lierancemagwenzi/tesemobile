@@ -479,6 +479,7 @@ import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/payments/controller/payment_controller.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UpdateProfileScreen extends StatefulWidget {
   const UpdateProfileScreen({super.key});
@@ -797,7 +798,7 @@ class _UpdateProfileScreenState extends StateMVC<UpdateProfileScreen> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         gradient: LinearGradient(
-          colors: [const Color(0xFF679E4F), Colors.yellow.shade700],
+          colors: [AppBrand.primary, Colors.yellow.shade700],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),

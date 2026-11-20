@@ -1,0 +1,55 @@
+{
+  "project_info": {
+    "project_number": "30534407998",
+    "project_id": "strima-1d404",
+    "storage_bucket": "strima-1d404.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:30534407998:android:e3b6e449e22e5a41613e6f",
+        "android_client_info": {
+          "package_name": "com.smatechgroup.strima"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "30534407998-gupmcscune4kke9lrkk880nk1eb84ud3.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.smatechgroup.strima",
+            "certificate_hash": "0fc7ee515b09f0ed5ba1bb5e9d3c768661f53a63"
+          }
+        },
+        {
+          "client_id": "30534407998-mh2s40cfmjd5o2nj3omrkg355kjh5blv.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.smatechgroup.strima",
+            "certificate_hash": "9b2ef22a051688e09e378c2eedf77271324bc04e"
+          }
+        },
+        {
+          "client_id": "30534407998-ch2jrjekb4bm5nuqi7m0u0rg0h13fctl.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAtZ0QjF6a1XPhGbw5LKyEmA1ALvilpKTc"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "30534407998-ch2jrjekb4bm5nuqi7m0u0rg0h13fctl.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

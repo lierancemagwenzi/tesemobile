@@ -346,6 +346,7 @@ import 'package:smacredit/src/payments/controller/payment_controller.dart';
 import 'package:smacredit/src/payments/models/document_type.dart';
 import 'package:smacredit/src/payments/widgets/create_paylink_link.dart'; // Assuming DashedRectContainer is here
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class UploadDocumentWidget extends StatefulWidget {
   const UploadDocumentWidget({super.key});
@@ -587,7 +588,7 @@ class _UploadDocumentWidgetState extends StateMVC<UploadDocumentWidget> {
                   Icon(
                     Icons.cloud_upload_outlined,
                     size: 40,
-                    color: const Color(0xFF679E4F), // Brand Green
+                    color: AppBrand.primary, // Brand Green
                   ),
                   const SizedBox(height: 12),
                   Text(
@@ -597,10 +598,10 @@ class _UploadDocumentWidgetState extends StateMVC<UploadDocumentWidget> {
                     style: TextStyle(color: sub, fontSize: 14),
                   ),
                   const SizedBox(height: 4),
-                  const Text(
+                  Text(
                     'Browse Files',
                     style: TextStyle(
-                      color: Color(0xFF679E4F),
+                      color: AppBrand.primary,
                       fontWeight: FontWeight.bold,
                       decoration: TextDecoration.underline,
                     ),
@@ -621,7 +622,7 @@ class _UploadDocumentWidgetState extends StateMVC<UploadDocumentWidget> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(15),
         gradient: LinearGradient(
-          colors: [const Color(0xFF679E4F), Colors.yellow.shade700],
+          colors: [AppBrand.primary, Colors.yellow.shade700],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
         ),

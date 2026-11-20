@@ -103,6 +103,8 @@ import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:smacredit/src/content-creator/controller/creator_controller.dart';
 import 'package:smacredit/src/content-creator/models/channel_model.dart';
 import 'package:video_player/video_player.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class TrailerPlayerWidget extends StatefulWidget {
   final Video video;
@@ -124,11 +126,12 @@ class _TrailerPlayerWidgetState extends StateMVC<TrailerPlayerWidget> {
   ChewieController? _chewieController;
 
   // Tese Africa Brand Colors
-  final Color brandGreen = const Color(0xFF679E4F);
+  final Color brandGreen = AppBrand.primary;
 
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
     _initPlayer();
   }
 
@@ -176,6 +179,7 @@ class _TrailerPlayerWidgetState extends StateMVC<TrailerPlayerWidget> {
 
   @override
   void dispose() {
+    WakelockPlus.disable();
     _videoPlayerController?.dispose();
     _chewieController?.dispose();
     super.dispose();

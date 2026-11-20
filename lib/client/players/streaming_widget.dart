@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:ui';
+import 'package:smacredit/client/payments/visa_matercard_payment.dart';
 import 'package:better_player_plus/better_player_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/foundation.dart';
@@ -19,8 +20,10 @@ import 'package:smacredit/client/players/live_like_button.dart';
 import 'package:smacredit/client/players/stream_likes.dart';
 import 'package:smacredit/src/content-creator/events/models/event_model.dart';
 import 'package:smacredit/src/helpers/Message.dart';
+import 'package:smacredit/src/repositories/firestore_env.dart';
 import 'package:smacredit/src/repositories/user_repository.dart';
 import 'package:smacredit/src/widgets/CustomOverlay.dart';
+import 'package:wakelock_plus/wakelock_plus.dart';
 
 class TeseLiveEventScreen extends StatefulWidget {
   final EventModel eventModel;
@@ -47,6 +50,7 @@ class _TeseLiveEventScreenState extends StateMVC<TeseLiveEventScreen> {
   @override
   void initState() {
     super.initState();
+    WakelockPlus.enable();
     _con.listenForStreamViwers(widget.eventModel.streamId ?? "");
     _startViewerTimer();
     _con.checkCreatorFollow(widget.eventModel.organizer?.id?.toInt() ?? 0);
@@ -147,7 +151,7 @@ class _TeseLiveEventScreenState extends StateMVC<TeseLiveEventScreen> {
       // 2. REMOVE THE 'await' and the '.timeout'
       // By not awaiting, we trigger the write and move to the next line immediately.
       FirebaseFirestore.instance
-          .collection('live-events')
+          .collection(liveEventsCollectionName)
           .doc(widget.eventModel.id.toString())
           .collection('comments')
           .add({
@@ -171,6 +175,7 @@ class _TeseLiveEventScreenState extends StateMVC<TeseLiveEventScreen> {
 
   @override
   void dispose() {
+    WakelockPlus.disable();
     _commentController.dispose();
     _betterPlayerController.dispose();
     // Reset orientations when leaving the player
@@ -722,8 +727,7 @@ class _TipSheetState extends StateMVC<TipSheet> {
           Navigator.pushNamed(
             context,
             '/VisaMastercardPayment',
-            arguments:
-                res.response?.paymentInitiationResponse?.paymentCode ?? "",
+            arguments: VisaPaymentArgs(response: res, method: result.method),
           ).then((e) {
             _con.listenForEvent(widget.eventModel.id);
           });
@@ -789,6 +793,7 @@ class _TipSheetState extends StateMVC<TipSheet> {
               payment.response?.paymentInitiationResponse?.paymentToken ?? '',
           amount:
               '${payment.purchase?.currency ?? ''}${payment.purchase?.amount?.toStringAsFixed(2) ?? '0.00'}',
+          method: 'innbucks',
         ),
       ),
     ).then((v) {

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:firebase_remote_config/firebase_remote_config.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart' as s;
@@ -8,11 +9,13 @@ import 'package:loading_animation_widget/loading_animation_widget.dart';
 
 import 'package:mvc_pattern/mvc_pattern.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:smacredit/src/auth/widgets/models/FirstWidget.dart';
 import 'package:smacredit/src/splash/splashscreen_controller.dart';
 
-import '../helpers/constants.dart';
+import '../models/UserModel.dart';
 import '../models/constants.dart';
 import '../repositories/user_repository.dart';
+import 'package:smacredit/src/brand/app_brand.dart';
 
 class SplashScreen extends StatefulWidget {
   @override
@@ -26,50 +29,61 @@ class _SplashScreenState extends StateMVC<SplashScreen> {
     _con = controller as SplashSceenController;
   }
 
-  Future<void> loadData() async {
-    // SharedPreferences.setMockInitialValues({});
+  Future<String?> _checkForUpdate() async {
+    try {
+      final remoteConfig = FirebaseRemoteConfig.instance;
+      await remoteConfig.setConfigSettings(RemoteConfigSettings(
+        fetchTimeout: const Duration(seconds: 10),
+        minimumFetchInterval: Duration.zero,
+      ));
+      await remoteConfig.setDefaults({
+        'latest_build': kCurrentBuild,
+        'play_store_url':
+            'https://play.google.com/store/apps/details?id=com.smatechgroup.tese&hl=en',
+        'app_store_url':
+            'https://apps.apple.com/za/app/tese-africa/id6758337326',
+      });
+      await remoteConfig.fetchAndActivate();
+
+      final latestBuild = remoteConfig.getInt('latest_build');
+      print('latest_build_from_config ${latestBuild}');
+      if (latestBuild > kCurrentBuild) {
+        return Platform.isAndroid
+            ? remoteConfig.getString('play_store_url')
+            : remoteConfig.getString('app_store_url');
+      }
+    } catch (_) {
+      // Never block launch due to remote config errors.
+    }
+    return null;
+  }
+
+Future<void> loadData() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    bool installed = prefs.getBool('installed') ?? false;
-    if (kDebugMode) {
-      print("installed is $installed");
+    if (kDebugMode) print("installed is ${prefs.getBool('installed')}");
+
+    // Run update check and user fetch in parallel.
+    final results = await Future.wait([
+      _checkForUpdate(),
+      _con.getUser().catchError((_) => null),
+      Future.delayed(const Duration(seconds: 3)),
+    ]);
+
+    if (!mounted) return;
+
+    final storeUrl = results[0] as String?;
+    if (storeUrl != null) {
+      Navigator.of(context)
+          .pushReplacementNamed('/ForceUpdate', arguments: storeUrl);
+      return;
     }
 
-    final user = await _con.getUser();
-
+    final user = results[1] as UserModel?;
     if (user != null) {
-      await Future.delayed(Duration(seconds: 3));
-      // ignore: use_build_context_synchronously
       Navigator.of(context).pushReplacementNamed('/Dashboard');
+    } else {
+      Navigator.of(context).pushReplacementNamed('/First');
     }
-
-    // _con.progress.addListener(()  {
-    //   double progress = 0;
-    //   print("progress is $progress");
-    //   _con.progress.value.values.forEach((_progress) {
-    //     progress += _progress;
-
-    //   });
-    //   if (progress == 100) {
-    //     if(!installed){
-    //       Navigator.of(context).pushReplacementNamed('/First');
-    //     }
-    //     else {
-    //       Future.delayed(const Duration(seconds: 5), () async {
-    //         if (currentuser.value?.user?.id != null) {
-    //           Navigator.of(context).pushReplacementNamed('/dashboard');
-    //         }
-    //         else {
-    //           Navigator.of(context).pushReplacementNamed('/First');
-    //         }
-    //       });
-    //     }
-
-    //   }
-    // });
-
-    await Future.delayed(Duration(seconds: 3));
-    // ignore: use_build_context_synchronously
-    Navigator.of(context).pushReplacementNamed('/First');
   }
 
   @override
@@ -115,10 +129,10 @@ class _SplashScreenState extends StateMVC<SplashScreen> {
               Container(
                 height: 200,
                 width: MediaQuery.of(context).size.width * 0.7,
-                decoration: const BoxDecoration(
+                decoration: BoxDecoration(
                   color: Colors.white,
                   image: DecorationImage(
-                    image: AssetImage("assets/images/logo.png"),
+                    image: AssetImage(AppBrand.logoAsset),
                     fit: BoxFit.contain,
                   ),
                 ),
