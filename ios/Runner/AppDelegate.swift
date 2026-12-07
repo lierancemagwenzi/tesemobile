@@ -5,22 +5,48 @@ import FirebaseMessaging
 import flutter_downloader
 
 @main
-@objc class AppDelegate: FlutterAppDelegate {
+@objc class AppDelegate: FlutterAppDelegate, FlutterPluginRegistrant {
 
   private var recordingOverlay: UIView?
+
+  // With the UIScene life cycle (required by the iOS 27 SDK) the app delegate has no window;
+  // the FlutterSceneDelegate owns it. Use the active scene's window instead.
+  private var sceneWindow: UIWindow? {
+    let scenes = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+    let windows = scenes.flatMap { $0.windows }
+    return windows.first { $0.isKeyWindow } ?? windows.first
+  }
 
   override func application(
     _ application: UIApplication,
     didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
-    if #available(iOS 10.0, *) {
-      UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
-    }
-    GeneratedPluginRegistrant.register(with: self)
+    UNUserNotificationCenter.current().delegate = self as? UNUserNotificationCenterDelegate
+    // The FlutterViewController in Main.storyboard calls register(with:) on this registrant
+    // once its engine exists, so plugins and channels are set up there.
+    pluginRegistrant = self
     FlutterDownloaderPlugin.setPluginRegistrantCallback(registerPlugins)
 
-    let controller = window?.rootViewController as! FlutterViewController
-    FlutterMethodChannel(name: "com.tese/cookies", binaryMessenger: controller.binaryMessenger)
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(screenCaptureDidChange),
+      name: UIScreen.capturedDidChangeNotification,
+      object: nil
+    )
+    NotificationCenter.default.addObserver(
+      self,
+      selector: #selector(appDidBecomeActive),
+      name: UIApplication.didBecomeActiveNotification,
+      object: nil
+    )
+
+    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
+  }
+
+  func register(with registry: FlutterPluginRegistry) {
+    GeneratedPluginRegistrant.register(with: registry)
+    guard let messenger = registry.registrar(forPlugin: "TeseCookies")?.messenger() else { return }
+    FlutterMethodChannel(name: "com.tese/cookies", binaryMessenger: messenger)
       .setMethodCallHandler { call, result in
         let storage = HTTPCookieStorage.shared
         let expiry = Date(timeIntervalSinceNow: 86400)
@@ -55,21 +81,6 @@ import flutter_downloader
           result(FlutterMethodNotImplemented)
         }
       }
-
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(screenCaptureDidChange),
-      name: UIScreen.capturedDidChangeNotification,
-      object: nil
-    )
-    NotificationCenter.default.addObserver(
-      self,
-      selector: #selector(appDidBecomeActive),
-      name: UIApplication.didBecomeActiveNotification,
-      object: nil
-    )
-
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
   }
 
   @objc private func screenCaptureDidChange() {
@@ -90,7 +101,7 @@ import flutter_downloader
   // top of the live camera preview — the app's own content isn't even visible at that point, so
   // there's nothing to protect, and doing so was breaking the camera UI itself.
   private func isPresentingOverRoot() -> Bool {
-    return window?.rootViewController?.presentedViewController != nil
+    return sceneWindow?.rootViewController?.presentedViewController != nil
   }
 
   // Confirmed (by fully disabling this and retesting) that this is NOT the cause of the
@@ -99,7 +110,7 @@ import flutter_downloader
   // off. isPresentingOverRoot() is kept since it's a real correctness fix regardless (avoids
   // ever painting the overlay over a modally-presented system view controller).
   private func updateRecordingOverlay() {
-    guard let window = self.window else { return }
+    guard let window = sceneWindow else { return }
     if UIScreen.main.isCaptured && !isPresentingOverRoot() {
       if recordingOverlay == nil {
         let overlay = UIView(frame: window.bounds)

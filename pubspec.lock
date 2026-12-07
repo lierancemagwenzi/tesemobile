@@ -2036,10 +2036,9 @@ packages:
   simple_barcode_scanner:
     dependency: "direct main"
     description:
-      name: simple_barcode_scanner
-      sha256: "7ca2aeffd2c6b447ea1194fff482b99ec8817146499d0f445dfabd9cff007a34"
-      url: "https://pub.dev"
-    source: hosted
+      path: "packages/simple_barcode_scanner-0.4.0"
+      relative: true
+    source: path
     version: "0.4.0"
   sky_engine:
     dependency: transitive
